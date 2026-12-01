@@ -24,7 +24,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,9 +69,36 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Section(val label: String, val icon: ImageVector) {
-    Home("Для вас", Icons.Default.Home), Catalog("Каталог", Icons.Default.Search),
-    Collection("Коллекция", Icons.Default.Favorite), Settings("Настройки", Icons.Default.Settings)
+private enum class Section(val label: String, @DrawableRes val icon: Int) {
+    Home("Для вас", R.drawable.nav_home), Catalog("Каталог", R.drawable.nav_catalog),
+    Collection("Коллекция", R.drawable.bookmark), Settings("Настройки", R.drawable.nav_settings)
+}
+
+@Composable
+private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 3.dp)
+            .background(Color(0xFF1B1B23), RoundedCornerShape(21.dp))
+            .border(1.dp, Color(0x0BFFFFFF), RoundedCornerShape(21.dp))
+            .selectableGroup().padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Section.entries.forEach { item ->
+            val selected = item == current
+            val color = if (selected) lime else Color(0xFF9996A7)
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                    .background(if (selected) Color(0x13D9F68B) else Color.Transparent)
+                    .selectable(selected, role = Role.Tab, onClick = { onSelect(item) })
+                    .heightIn(min = 56.dp).padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+            ) {
+                Icon(painterResource(item.icon), null, Modifier.size(20.dp), tint = color)
+                Text(item.label, color = color, fontSize = 10.sp, lineHeight = 12.sp)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,13 +116,7 @@ private fun Kadr(saved: List<Int>, ratings: Map<Int, Int>, prioritizeGenres: Boo
         if (film != null) selected = 0 else section = Section.Home
     }
     Scaffold(bottomBar = {
-        if (film == null) NavigationBar(containerColor = palette.surfaceVariant) {
-            Section.entries.forEach { item ->
-                NavigationBarItem(selected = section == item, onClick = { section = item },
-                    icon = { Icon(item.icon, contentDescription = null) }, label = { Text(item.label) },
-                    colors = NavigationBarItemDefaults.colors(indicatorColor = Color(0xFF30312F), selectedIconColor = lime, selectedTextColor = lime))
-            }
-        }
+        if (film == null) SectionBar(section) { section = it }
     }) { padding ->
         val body = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
         if (film != null) {

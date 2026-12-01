@@ -5,9 +5,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,13 +33,13 @@ import androidx.compose.ui.unit.sp
 private val lime = Color(0xFFD9F68B)
 private val ink = Color(0xFF101014)
 private val palette = darkColorScheme(primary = lime, onPrimary = ink, background = ink,
-    surface = ink, surfaceVariant = Color(0xFF24242C), secondary = Color(0xFFB9A8FF),
+    surface = ink, surfaceVariant = Color(0xFF1D1D25), secondary = Color(0xFFB9A8FF),
     onSurface = Color(0xFFF5F4F8), onSurfaceVariant = Color(0xFFBBB8C6))
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val prefs = getSharedPreferences("collection", Context.MODE_PRIVATE)
         val saved = mutableStateListOf<Int>()
         val ratings = mutableStateMapOf<Int, Int>()
@@ -84,7 +89,7 @@ private fun Kadr(saved: List<Int>, ratings: Map<Int, Int>, prioritizeGenres: Boo
             Section.entries.forEach { item ->
                 NavigationBarItem(selected = section == item, onClick = { section = item },
                     icon = { Icon(item.icon, contentDescription = null) }, label = { Text(item.label) },
-                    colors = NavigationBarItemDefaults.colors(indicatorColor = lime, selectedIconColor = ink))
+                    colors = NavigationBarItemDefaults.colors(indicatorColor = Color(0xFF30312F), selectedIconColor = lime, selectedTextColor = lime))
             }
         }
     }) { padding ->
@@ -99,27 +104,51 @@ private fun Kadr(saved: List<Int>, ratings: Map<Int, Int>, prioritizeGenres: Boo
             LazyColumn(body, contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.kadr), null, Modifier.size(36.dp), tint = Color.Unspecified)
-                        Spacer(Modifier.width(6.dp))
-                        Text("КАДР", fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        Icon(painterResource(R.drawable.kadr), null, Modifier.size(32.dp), tint = Color.Unspecified)
+                        Text("Кадр", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                item { Text(if (section == Section.Home) "На вечер" else section.label, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (section == Section.Home) {
+                            Text(if (ratings.isEmpty()) "ПОДБОРКА НА СЕГОДНЯ" else "ПОДБОРКА ДЛЯ ВАС",
+                                color = lime, fontSize = 11.sp, letterSpacing = 1.4.sp)
+                        }
+                        val title = buildAnnotatedString {
+                            when (section) {
+                                Section.Home -> { append("Ваш "); withStyle(SpanStyle(color = lime)) { append("вечер.") } }
+                                Section.Catalog -> append("Найдите свой фильм")
+                                Section.Collection -> append("Моя коллекция")
+                                Section.Settings -> append(section.label)
+                            }
+                        }
+                        Text(title, fontSize = 35.sp, lineHeight = 38.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 when (section) {
                     Section.Home -> {
                         val first = picks.firstOrNull()
                         if (first != null) {
                             item {
-                                ElevatedCard(onClick = { selected = first.id }) {
-                                    Poster(first, Modifier.fillMaxWidth().height(220.dp))
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(first.genre + "  ·  " + first.year, color = lime)
-                                        Text(if (prioritizeGenres && first.genre in favorites) "Вы высоко оценили фильм этого жанра." else "Из демонстрационной подборки.", style = MaterialTheme.typography.bodyMedium)
+                                FeaturedFilm(first, first.id in saved,
+                                    if (prioritizeGenres && first.genre in favorites) "Вы высоко оценили фильм этого жанра." else "Один из фильмов нашего каталога.",
+                                    toggle = { toggle(first.id) }, open = { selected = first.id })
+                            }
+                            if (picks.size > 1) {
+                                item {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Ещё может понравиться", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = { section = Section.Catalog }) { Text("Все фильмы") }
+                                    }
+                                }
+                                item {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(picks.drop(1), key = { it.id }) { movie ->
+                                            PosterTile(movie, Modifier.width(136.dp), movie.id in saved, ratings[movie.id]) { selected = movie.id }
+                                        }
                                     }
                                 }
                             }
-                            if (picks.size > 1) item { Text("Ещё может понравиться", style = MaterialTheme.typography.titleLarge) }
-                            items(picks.drop(1), key = { it.id }) { MovieRow(it, ratings[it.id], it.id in saved) { selected = it.id } }
                         } else item { Empty("Вы оценили весь каталог.", "Открыть коллекцию") { showRated = true; section = Section.Collection } }
                     }
                     Section.Catalog -> {
@@ -133,7 +162,12 @@ private fun Kadr(saved: List<Int>, ratings: Map<Int, Int>, prioritizeGenres: Boo
                             }
                         }
                         if (catalog.isEmpty()) item { Empty("Фильмы не найдены", "Сбросить поиск и фильтр") { query = ""; genre = "Все" } }
-                        items(catalog, key = { it.id }) { MovieRow(it, ratings[it.id], it.id in saved) { selected = it.id } }
+                        items(catalog.chunked(2)) { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { movie -> PosterTile(movie, Modifier.weight(1f), movie.id in saved, ratings[movie.id]) { selected = movie.id } }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                     Section.Collection -> {
                         item {
@@ -171,7 +205,7 @@ private fun Kadr(saved: List<Int>, ratings: Map<Int, Int>, prioritizeGenres: Boo
 private fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit, toggle: () -> Unit, rate: () -> Unit) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = back) { Text("‹  Назад") }
-        Poster(film, Modifier.fillMaxWidth().height(220.dp), showTitle = false)
+        Poster(film, Modifier.fillMaxWidth().height(240.dp), large = true)
         Text(film.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text(film.genre + "  ·  " + film.year, color = lime)
         Text(film.summary, style = MaterialTheme.typography.bodyLarge)
@@ -190,16 +224,20 @@ private fun MovieRow(film: Film, rating: Int?, saved: Boolean, open: () -> Unit)
                 Text(film.genre + " · " + film.year, style = MaterialTheme.typography.bodySmall)
                 if (rating != null) Text("★ $rating / 5", color = lime)
             }
-            if (saved) Icon(Icons.Default.Favorite, "В списке «Посмотреть»", tint = lime)
+            if (saved) Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", tint = lime)
         }
     }
 }
 
 @Composable
 private fun Empty(message: String, action: String, click: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(message)
-        OutlinedButton(click) { Text(action) }
+    Surface(color = palette.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(R.drawable.bookmark), null, Modifier.size(32.dp), tint = palette.secondary)
+            Text(message, style = MaterialTheme.typography.titleMedium)
+            FilledTonalButton(click) { Text(action) }
+        }
     }
 }
 

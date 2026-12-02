@@ -21,8 +21,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun Poster(film: Film, modifier: Modifier, showTitle: Boolean = true, large: Boolean = false) {
     Box(modifier.clip(RoundedCornerShape(if (large) 18.dp else 12.dp))) {
-        Image(painterResource(film.cover), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        if (showTitle) {
+        if (film.cover != 0) Image(painterResource(film.cover), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        else Spacer(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF414153), Color(0xFF211F2A)))))
+        if (showTitle || film.cover == 0) {
             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f)))))
             Text(film.title.uppercase(), Modifier.align(Alignment.BottomStart).padding(if (large) 18.dp else 10.dp),
                 color = Color.White, fontWeight = FontWeight.SemiBold,
@@ -51,7 +52,7 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, ope
 }
 
 @Composable
-fun FeaturedFilm(film: Film, saved: Boolean, reason: String, toggle: () -> Unit, open: () -> Unit) {
+fun FeaturedFilm(film: Film, saved: Boolean, reason: String, why: () -> Unit, toggle: () -> Unit, open: () -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column {
             Box {
@@ -67,6 +68,7 @@ fun FeaturedFilm(film: Film, saved: Boolean, reason: String, toggle: () -> Unit,
                 Text(film.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text("${film.year} · ${film.genre}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(reason, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = why) { Text("Почему этот фильм?") }
                 Button(onClick = open, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                     Text("О фильме", Modifier.weight(1f))
                     Text("→", fontSize = 20.sp)

@@ -7,6 +7,8 @@ import org.json.JSONArray
 import java.io.File
 
 class RankingTest {
+    private fun movie(id: Int) = Film(id, "Film $id", 2000, "Drama", 0, "")
+
     @Test fun demoUsesRealEvidenceAndExcludesRatedFilms() {
         val index = FilmIndex(films,emptyMap(),films.associate { it.id to 1.0/it.id })
         val result = rank(index,mapOf(3 to 5),true,Mode.Auto)
@@ -14,6 +16,54 @@ class RankingTest {
         assertEquals(3,result.picks.first().source)
         assertFalse(result.picks.any { it.film.id == 3 })
         assertEquals(1,rank(index,mapOf(3 to 5),false,Mode.Auto).picks.first().film.id)
+    }
+
+    @Test fun similarityStrengthAndNegativeRatingsAffectScores() {
+        val index = FilmIndex((1..4).map(::movie), mapOf(1 to listOf(
+            Neighbor(1, 0, 3, 0.9), Neighbor(1, 1, 2, 0.1)
+        )), (1..4).associateWith { 0.6 })
+        fun picks(rating: Int, method: Method) = rank(index, mapOf(1 to rating), true, Mode.Auto, method).picks
+        val liked = picks(5, Method.Neighbors)
+        assertEquals(listOf(3, 2, 4), liked.map { it.film.id })
+        assertEquals((0.6 + 0.9) / 1.9, liked.first().score, 1e-12)
+        assertEquals(1, liked.first().source)
+        val disliked = picks(1, Method.Neighbors)
+        assertEquals(listOf(4, 2, 3), disliked.map { it.film.id })
+        assertEquals((0.6 + 0.9 / 5) / 1.9, disliked.last().score, 1e-12)
+        assertTrue(disliked.all { it.source == null })
+        val hybrid = picks(5, Method.Hybrid)
+        assertEquals((1 + liked.first().score) / 2, hybrid.first().score, 1e-12)
+        assertEquals((1 + 0.6) / 2, hybrid.last().score, 1e-12)
+    }
+
+    @Test fun coldNeutralDisabledAndExhaustedProfiles() {
+        val index = FilmIndex((1..12).map(::movie), emptyMap(), (1..12).associateWith { if (it >= 5) 0.8 else 0.4 })
+        val neutral = mapOf(1 to 3, 99 to 5)
+        val ranking = rank(index, neutral, true, Mode.Auto)
+        assertEquals(1, ranking.history)
+        assertEquals(10, ranking.picks.size)
+        assertEquals(listOf(5, 6, 7, 8, 9, 10, 11, 12, 2, 3), ranking.picks.map { it.film.id })
+        assertTrue(ranking.picks.all { it.source == null })
+        assertEquals(ranking.picks, rank(index, mapOf(1 to 5), false, Mode.Full).picks)
+        assertEquals(100, rank(index, (1..4).associateWith { 4 }, true, Mode.Auto).limit)
+        assertEquals(300, rank(index, (1..5).associateWith { 4 }, true, Mode.Auto).limit)
+        val empty = rank(index, (1..12).associateWith { 3 }, true, Mode.Auto)
+        assertEquals(0, empty.candidates)
+        assertTrue(empty.picks.isEmpty())
+    }
+
+    @Test fun cappedCandidateSetIncludesNearestNeighborsFromLaterSources() {
+        val sources = 1..11
+        val rows = sources.associateWith { id -> (0 until 10).map { position ->
+            Neighbor(id, position, 1000 + (id - 1) * 10 + position, if (position == 0 && id == 11) 1.0 else 0.1)
+        } }
+        val ids = sources.toList() + rows.values.flatten().map { it.target }
+        val index = FilmIndex(ids.map(::movie), rows, ids.associateWith { 0.4 })
+        val result = rank(index, sources.associateWith { 5 }, true, Mode.Economy, Method.Neighbors)
+        assertEquals(100, result.candidates)
+        assertEquals(1100, result.picks.first().film.id)
+        assertEquals(11, result.picks.first().source)
+        assertEquals(result.picks, rank(index, sources.reversed().associateWith { 5 }, true, Mode.Economy, Method.Neighbors).picks)
     }
 
     @Test fun realPackageMatchesIndependentPythonReference() {
@@ -26,14 +76,29 @@ class RankingTest {
         assertTrue(cases.length() >= 2)
         for (i in 0 until cases.length()) {
             val row=cases.getJSONObject(i)
+            assertEquals(RANKING_VERSION, row.getString("rank_version"))
             val h=row.getJSONArray("history")
             val history=(0 until h.length()).associate {
                 val pair=h.getJSONArray(it)
                 (pair.getInt(0)+IMPORT_OFFSET) to pair.getInt(1)
             }
-            val top=row.getJSONArray("expected")
-            val expected=(0 until top.length()).map { top.getInt(it)+IMPORT_OFFSET }
-            assertEquals(expected,rank(index,history,true,Mode.Auto).picks.map { it.film.id })
+            val runs = row.getJSONArray("runs")
+            assertEquals(Mode.entries.size * Method.entries.size, runs.length())
+            for (j in 0 until runs.length()) {
+                val run = runs.getJSONObject(j)
+                val mode = Mode.valueOf(run.getString("mode"))
+                val method = Method.valueOf(run.getString("method"))
+                val result = rank(index, history, true, mode, method)
+                val top = run.getJSONArray("top")
+                val case = "profile $i / $mode / $method"
+                assertEquals(case, run.getInt("candidates"), result.candidates)
+                assertEquals(case, top.length(), result.picks.size)
+                result.picks.forEachIndexed { k, pick ->
+                    val expected = top.getJSONArray(k)
+                    assertEquals(case, expected.getInt(0) + IMPORT_OFFSET, pick.film.id)
+                    assertEquals(case, expected.getDouble(1), pick.score, 1e-10)
+                }
+            }
         }
     }
 }

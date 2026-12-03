@@ -20,6 +20,8 @@ class DiscoveryDeviceTest {
             db.catalog().clearPersonal()
             db.catalog().put(Setting("active","demo"))
             db.catalog().put(Setting("welcome","false"))
+            db.catalog().put(Setting("personal","true"))
+            db.catalog().put(Setting("mode",Mode.Auto.name))
         }
     }
 

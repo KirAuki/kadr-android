@@ -9,6 +9,7 @@ from pathlib import Path
 from statistics import mean
 
 LOCAL = Path("research/local")
+RANKING_VERSION = "kadr-rank-2"
 
 
 class Reference:
@@ -20,58 +21,64 @@ class Reference:
         for i in self.order:
             for g in self.genres[i]:
                 self.by_genre[g].append(i)
-        self.neighbors = dict(data["neighbors"])
+        self.neighbors = {i: row for i, row in data["neighbors"] if row}
 
-    def rank(self, history, mode):
-        hist = sorted(history)
-        cap, depth = {"economy": (100,10), "fixed": (300,20), "full": (1000,32),
-                      "adaptive": (100,10) if len(hist)<5 else (300,20)}.get(mode,(len(self.pop),32))
-        seen = {i for i,_ in hist}
-        candidates = {}
+    def rank(self, history, budget, method="hybrid"):
+        hist = sorted((i, r) for i, r in history if i in self.pop)
+        cap, depth = {"economy": (100, 10), "fixed": (300, 20), "full": (1000, 32),
+                      "adaptive": (100, 10) if len(hist) < 5 else (300, 20),
+                      "all": (len(self.pop), 32)}[budget]
+        seen = {i for i, _ in hist}
         weights = defaultdict(float)
-        for i,r in hist:
-            w = r-3
-            if not w:
-                continue
-            for g in self.genres[i]:
-                weights[g] += w/math.sqrt(len(self.genres[i]))
-            if w>0:
-                for j,_ in self.neighbors.get(i,[])[:depth]:
-                    if len(candidates)>=cap:
-                        break
-                    if j not in seen:
-                        candidates[j]=None
-        for g in sorted(weights,key=lambda x:(-weights[x],x)):
-            if weights[g]<=0:
-                break
-            for i in self.by_genre[g]:
-                if len(candidates)>=cap:
-                    break
-                if i not in seen:
-                    candidates[i]=None
-        for i in self.order:
-            if len(candidates)>=cap:
-                break
+        use_neighbors = bool(self.neighbors) and method in ("hybrid", "knn")
+        if method in ("hybrid", "genre"):
+            for i, r in hist:
+                if r != 3:
+                    for g in self.genres[i]:
+                        weights[g] += (r - 3) / math.sqrt(len(self.genres[i]))
+
+        def sources():
+            if use_neighbors:
+                liked = sorted(((i, r) for i, r in hist if r > 3), key=lambda x: (-x[1], x[0]))
+                rows = [self.neighbors[i][:depth] for i, _ in liked if i in self.neighbors]
+                for layer in range(depth):
+                    for row in rows:
+                        if layer < len(row):
+                            yield row[layer][0]
+            for g in sorted(weights, key=lambda x: (-weights[x], x)):
+                if weights[g] > 0:
+                    yield from self.by_genre[g]
+            yield from self.order
+
+        candidates = set()
+        for i in sources():
             if i not in seen:
-                candidates[i]=None
-        numerator, denominator = defaultdict(float), defaultdict(float)
-        for i,r in hist:
-            if r==3:
-                continue
-            for j,s in self.neighbors.get(i,[])[:depth]:
-                if j in candidates:
-                    numerator[j]+=(r-3)*s
-                    denominator[j]+=2*s
-        norm=math.sqrt(sum(v*v for v in weights.values()))
+                candidates.add(i)
+            if len(candidates) == cap:
+                break
+
+        weighted = defaultdict(float)
+        support = defaultdict(float)
+        if use_neighbors:
+            for i, r in hist:
+                if r != 3:
+                    for j, similarity in self.neighbors.get(i, [])[:depth]:
+                        if j in candidates:
+                            weighted[j] += (r / 5) * similarity
+                            support[j] += similarity
+        norm = math.sqrt(sum(w * w for w in weights.values()))
+
         def score(i):
-            gen=self.genres[i]
-            content=(1+sum(weights[g] for g in gen)/(norm*math.sqrt(len(gen))))/2 if norm else None
-            knn=(1+numerator[i]/denominator[i])/2 if denominator[i] else None
-            if mode=="popularity":
-                return self.pop[i]
-            parts=[p for p in (None if mode=="knn" else content, None if mode=="genre" else knn) if p is not None]
-            return sum(parts)/len(parts) if parts else self.pop[i]
-        return sorted(candidates,key=lambda i:(-score(i),i))[:10],len(candidates)
+            neighbor_score = (self.pop[i] + weighted[i]) / (1 + support[i])
+            if not norm:
+                return neighbor_score
+            genres = self.genres[i]
+            content = (1 + sum(weights.get(g, 0) for g in genres) / (norm * math.sqrt(len(genres)))) / 2
+            return (content + neighbor_score) / 2 if use_neighbors else content
+
+        scored = [(i, score(i)) for i in candidates]
+        scored.sort(key=lambda entry: (-entry[1], -self.pop[entry[0]], entry[0]))
+        return scored[:10], len(candidates)
 
 
 def main():
@@ -82,29 +89,38 @@ def main():
     assert hashlib.sha256(envelope["payload"].encode()).hexdigest()==envelope["sha256"]
     ref=Reference(json.loads(envelope["payload"]))
     users=[u for u in json.loads((LOCAL/"evaluation.json").read_text()) if u["split"]==args.split and u["relevant"]]
-    modes=("popularity","genre","knn","reference","economy","fixed","full","adaptive")
+    modes = {method: ("all", method) for method in ("popularity", "genre", "knn")}
+    modes["reference"] = ("all", "hybrid")
+    modes.update({budget: (budget, "hybrid") for budget in ("economy", "fixed", "full", "adaptive")})
     metrics=defaultdict(list)
     checks=[]
     with (LOCAL/(args.split+"-runs.csv")).open("w",newline="",encoding="utf-8") as file:
         writer=csv.writer(file)
-        writer.writerow(["profile","mode","history","candidates","recall10","ndcg10","top_ids"])
+        writer.writerow(["profile","mode","history","candidates","recall10","ndcg10","top_ids","rank_version"])
         for u in users:
             # Short histories exercise both branches of the adaptive budget.
             for history in (u["history"][-3:],u["history"]):
                 if len(history)==3 and len(u["history"])==3 and history is u["history"]:
                     continue
                 relevant=set(u["relevant"])
-                for mode in modes:
-                    top,c=ref.rank(history,mode)
+                for mode, (budget, method) in modes.items():
+                    scored, c = ref.rank(history, budget, method)
+                    top = [i for i, _ in scored]
                     hits=[1/math.log2(k+2) for k,i in enumerate(top) if i in relevant]
                     recall=len(hits)/len(relevant)
                     ndcg=sum(hits)/sum(1/math.log2(k+2) for k in range(min(len(relevant),10)))
                     metrics[mode].append((recall,ndcg,c))
-                    writer.writerow([u["user"],mode,len(history),c,recall,ndcg,"|".join(map(str,top))])
-                    if len(checks)<12 and mode=="adaptive":
-                        checks.append({"history":history,"expected":top})
+                    writer.writerow([u["user"],mode,len(history),c,recall,ndcg,"|".join(map(str,top)),RANKING_VERSION])
+                if args.split == "validation" and len(checks) < 12:
+                    runs = []
+                    for enum_budget, budget in (("Auto", "adaptive"), ("Economy", "economy"), ("Full", "full")):
+                        for enum_method, method in (("Hybrid", "hybrid"), ("Genre", "genre"),
+                                                    ("Neighbors", "knn"), ("Popularity", "popularity")):
+                            scored, count = ref.rank(history, budget, method)
+                            runs.append({"mode": enum_budget, "method": enum_method, "top": scored, "candidates": count})
+                    checks.append({"rank_version": RANKING_VERSION, "history": history, "runs": runs})
     summary={m:dict(recall10=mean(x[0] for x in v),ndcg10=mean(x[1] for x in v),candidates=mean(x[2] for x in v)) for m,v in metrics.items()}
-    (LOCAL/(args.split+"-summary.json")).write_text(json.dumps({"dataset":envelope["sha256"],"profiles":len(users),"metrics":summary},indent=2))
+    (LOCAL/(args.split+"-summary.json")).write_text(json.dumps({"dataset":envelope["sha256"],"rank_version":RANKING_VERSION,"profiles":len(users),"metrics":summary},indent=2))
     if args.split=="validation":
         (LOCAL/"parity.json").write_text(json.dumps(checks))
     print(args.split,len(users),json.dumps(summary))

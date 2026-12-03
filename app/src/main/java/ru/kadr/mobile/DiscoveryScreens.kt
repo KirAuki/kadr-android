@@ -11,10 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun Introduction(lib: Library, finish: (Boolean) -> Unit, rate: (Int, Int) -> Unit) {
@@ -27,18 +27,18 @@ fun Introduction(lib: Library, finish: (Boolean) -> Unit, rate: (Int, Int) -> Un
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("Кадр", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        lib.index.catalog.take(3).forEach { Poster(it, Modifier.weight(1f).height(174.dp), showTitle = false) }
+                        lib.index.catalog.take(3).forEach { Poster(it, Modifier.weight(1f).heightIn(max = 174.dp).aspectRatio(0.7f)) }
                     }
-                    Text("Что посмотреть\nсегодня?", fontSize = 42.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)
+                    Text("Что посмотреть сегодня?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Text("Оцените знакомые фильмы. Мы подберём кино по вашему вкусу и объясним каждый выбор.")
                     Button({ choosing = true }, Modifier.fillMaxWidth()) { Text("Подобрать фильмы") }
                     OutlinedButton({ finish(true) }, Modifier.fillMaxWidth()) { Text("Пока посмотреть каталог") }
                 }
             } else {
-                TextButton({ choosing = false }) { Text("‹  Назад") }
-                Text("Что вы уже смотрели?", style = MaterialTheme.typography.headlineMedium)
-                Text("Оценено: " + lib.ratings.size, Modifier.padding(vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { TextButton({ choosing = false }) { Text("‹  Назад") } }
+                    item { Text("Что вы уже смотрели?", style = MaterialTheme.typography.headlineMedium) }
+                    item { Text("Оценено: " + lib.ratings.size) }
                     items(lib.index.catalog.take(16), key = { it.id }) { f ->
                         MovieRow(f,lib.ratings[f.id],f.id in lib.saved) { editing = f.id }
                     }
@@ -50,7 +50,7 @@ fun Introduction(lib: Library, finish: (Boolean) -> Unit, rate: (Int, Int) -> Un
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FiltersSheet(available: List<String>, genres: List<String>, from: String, to: String, hide: Boolean,
                  close: () -> Unit, apply: (List<String>, String, String, Boolean) -> Unit) {
@@ -60,21 +60,24 @@ fun FiltersSheet(available: List<String>, genres: List<String>, from: String, to
     var hidden by rememberSaveable { mutableStateOf(hide) }
     val valid = listOf(start,end).all { it.isEmpty() || it.length == 4 } &&
         (start.toIntOrNull() ?: 0) <= (end.toIntOrNull() ?: 9999)
-    ModalBottomSheet(onDismissRequest = close) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp),
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Фильтры", style = MaterialTheme.typography.headlineSmall)
             Text("Жанры", style = MaterialTheme.typography.titleMedium)
-            available.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { g -> FilterChip(g in chosen, { chosen = ArrayList(if (g in chosen) chosen - g else chosen + g) }, label = { Text(g) }) }
-                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                available.forEach { g -> FilterChip(g in chosen, { chosen = ArrayList(if (g in chosen) chosen - g else chosen + g) },
+                    label = { Text(genreLabel(g)) }) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(start, { start = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f),
-                    singleLine = true,label = { Text("Год от") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(end, { end = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f),
-                    singleLine = true,label = { Text("Год до") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stacked = maxWidth < 220.dp * LocalDensity.current.fontScale
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                    maxItemsInEachRow = if (stacked) 1 else 2) {
+                    OutlinedTextField(start, { start = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f),
+                        singleLine = true,label = { Text("Год от") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(end, { end = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f),
+                        singleLine = true,label = { Text("Год до") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
             }
             if (!valid) Text("Укажите годы из четырёх цифр, от меньшего к большему.", color = MaterialTheme.colorScheme.error)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -90,8 +93,8 @@ fun FiltersSheet(available: List<String>, genres: List<String>, from: String, to
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Explanation(pick: Pick, close: () -> Unit, open: (Int) -> Unit) {
-    ModalBottomSheet(onDismissRequest = close) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Почему этот фильм?", style = MaterialTheme.typography.headlineSmall)
             Text(pick.film.title, style = MaterialTheme.typography.titleLarge)
             Text(pick.reason)

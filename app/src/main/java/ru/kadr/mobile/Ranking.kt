@@ -1,6 +1,9 @@
 package ru.kadr.mobile
 
 import kotlin.math.sqrt
+import java.util.PriorityQueue
+
+const val RANKING_VERSION = "kadr-rank-2"
 
 enum class Method(val label: String) { Hybrid("Гибрид"), Genre("Жанры"), Neighbors("Похожие фильмы"), Popularity("Популярность") }
 
@@ -17,6 +20,9 @@ data class Pick(val film: Film, val score: Double, val reason: String, val sourc
 data class Ranking(val picks: List<Pick>, val candidates: Int, val visits: Int, val edges: Int,
                    val history: Int, val limit: Int, val depth: Int, val elapsedNs: Long, val accumulatorBytes: Long)
 
+private data class Candidate(val id: Int, val slot: Int, val score: Double, val prior: Double)
+private val bestFirst = compareByDescending<Candidate> { it.score }.thenByDescending { it.prior }.thenBy { it.id }
+
 fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode,
          method: Method = Method.Hybrid, checkpoint: () -> Unit = {}): Ranking {
     val start = System.nanoTime()
@@ -30,8 +36,8 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
     val genreWeights = mutableMapOf<String, Double>()
     val genreSource = mutableMapOf<String, Int>()
     val slots = LinkedHashMap<Int, Int>()
-    val numer = DoubleArray(cap)
-    val denom = DoubleArray(cap)
+    val weightedRatings = DoubleArray(cap)
+    val support = DoubleArray(cap)
     val strongest = DoubleArray(cap)
     val source = IntArray(cap)
     var edges = 0
@@ -41,21 +47,31 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
         if (id in history) return null
         return slots[id] ?: if (slots.size < cap) slots.size.also { slots[id] = it } else null
     }
-    val useGenre = personal && method in setOf(Method.Genre,Method.Hybrid)
-    val useNeighbors = personal && method in setOf(Method.Neighbors,Method.Hybrid)
-    if (useGenre || useNeighbors) for ((id, rating) in history) {
+    val useGenre = personal && (method == Method.Genre || method == Method.Hybrid)
+    val useNeighbors = personal && index.neighbors.isNotEmpty() && (method == Method.Neighbors || method == Method.Hybrid)
+    if (useGenre) for ((id, rating) in history) {
         checkpoint()
         val weight = rating - 3
         if (weight == 0) continue
         val genres = index.genres.getValue(id)
-        if (useGenre) for (genre in genres) {
+        for (genre in genres) {
             genreWeights[genre] = (genreWeights[genre] ?: 0.0) + weight / sqrt(genres.size.toDouble())
             if (weight > 0) genreSource.putIfAbsent(genre, id)
         }
-        if (useNeighbors && weight > 0) for (edge in index.neighbors[id].orEmpty().take(depth)) {
-            if (slots.size >= cap) break
-            edges++
-            slot(edge.target)
+    }
+    if (useNeighbors) {
+        // Give each liked film its nearest neighbor before visiting the next layer.
+        val liked = history.entries.filter { it.value > 3 }
+            .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+            .mapNotNull { index.neighbors[it.key] }
+        layers@ for (position in 0 until depth) {
+            checkpoint()
+            for (row in liked) {
+                if (slots.size >= cap) break@layers
+                val edge = row.getOrNull(position) ?: continue
+                edges++
+                slot(edge.target)
+            }
         }
     }
     for (genre in genreWeights.keys.sortedWith(compareByDescending<String> { genreWeights[it] }.thenBy { it })) {
@@ -74,33 +90,51 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
         checkpoint()
         val weight = rating - 3
         if (weight == 0) continue
-        for (edge in index.neighbors[id].orEmpty().take(depth)) {
+        val row = index.neighbors[id].orEmpty()
+        for (i in 0 until minOf(depth, row.size)) {
+            val edge = row[i]
             edges++
             val pos = slots[edge.target] ?: continue
             val contribution = weight * edge.similarity
-            numer[pos] += contribution
-            denom[pos] += 2 * edge.similarity
+            weightedRatings[pos] += (rating / 5.0) * edge.similarity
+            support[pos] += edge.similarity
             if (contribution > strongest[pos]) { strongest[pos] = contribution; source[pos] = id }
         }
     }
     val norm = sqrt(genreWeights.values.sumOf { it * it })
-    val picks = slots.map { (id, pos) ->
+    val top = PriorityQueue(10, bestFirst.reversed())
+    for ((id, pos) in slots) {
         checkpoint()
-        val film = index.byId.getValue(id)
         val genres = index.genres.getValue(id)
         val content = if (norm > 0) (1 + genres.sumOf { genreWeights[it] ?: 0.0 } / (norm * sqrt(genres.size.toDouble()))) / 2 else null
-        val collab = if (denom[pos] > 0) (1 + numer[pos] / denom[pos]) / 2 else null
-        val score = if (content != null && collab != null) (content + collab) / 2 else content ?: collab ?: index.popularity.getValue(id)
+        val prior = index.popularity.getValue(id)
+        // One prior observation on the same 0..1 scale as the training mean.
+        val neighbors = (prior + weightedRatings[pos]) / (1 + support[pos])
+        val score = when {
+            content != null && useNeighbors -> (content + neighbors) / 2
+            content != null -> content
+            else -> neighbors
+        }
+        val candidate = Candidate(id, pos, score, prior)
+        if (top.size < 10) top.add(candidate)
+        else if (bestFirst.compare(candidate, top.peek()) < 0) {
+            top.remove()
+            top.add(candidate)
+        }
+    }
+    val picks = top.sortedWith(bestFirst).map { (id, pos, score) ->
+        val film = index.byId.getValue(id)
+        val genres = index.genres.getValue(id)
         val matching = genres.filter { (genreWeights[it] ?: 0.0) > 0 }.maxByOrNull { genreWeights.getValue(it) }
         val basis = if (source[pos] != 0) source[pos] else genreSource[matching]
         val reason = when {
             source[pos] != 0 -> "По оценкам зрителей фильм похож на «" + index.byId.getValue(source[pos]).title + "», который вам понравился."
-            matching != null && basis != null -> "Вам понравился фильм «" + index.byId.getValue(basis).title + "». Общий жанр: " + matching.lowercase() + "."
-            content != null || collab != null -> "Место в подборке рассчитано по вашим оценкам и доступным признакам фильма."
+            matching != null && basis != null -> "Вам понравился фильм «" + index.byId.getValue(basis).title + "». Общий жанр: " + genreLabel(matching).lowercase() + "."
+            norm > 0 || support[pos] > 0 -> "Место в подборке рассчитано по вашим оценкам и доступным признакам фильма."
             id >= IMPORT_OFFSET -> "Стартовая подборка по популярности в обучающей части MovieLens."
             else -> "Из стартовой подборки «Кадра»."
         }
         Pick(film, score, reason, basis)
-    }.sortedWith(compareByDescending<Pick> { it.score }.thenBy { it.film.id }).take(10)
+    }
     return Ranking(picks, slots.size, visits, edges, history.size, cap, depth, System.nanoTime()-start, cap * 28L)
 }

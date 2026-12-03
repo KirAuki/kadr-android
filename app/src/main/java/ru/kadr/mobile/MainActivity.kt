@@ -33,7 +33,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -55,7 +58,12 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val lib = library
                     if (lib == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (message.isEmpty()) CircularProgressIndicator() else Button({ model.message.value = ""; model.load() }) { Text("Повторить загрузку") }
+                        if (message.isEmpty()) CircularProgressIndicator() else Column(
+                            Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(message)
+                            Button({ model.message.value = ""; model.load() }) { Text("Повторить загрузку") }
+                        }
                     } else key(lib.imported, lib.availableVersion) {
                         var startCatalog by rememberSaveable { mutableStateOf(false) }
                         if (!lib.welcomed) Introduction(lib, { catalog ->
@@ -64,7 +72,7 @@ class MainActivity : ComponentActivity() {
                         }, model::rate)
                         else Kadr(lib,model,startCatalog)
                     }
-                    if (message.isNotEmpty()) AlertDialog(onDismissRequest = { model.message.value = "" },
+                    if (lib != null && message.isNotEmpty()) AlertDialog(onDismissRequest = { model.message.value = "" },
                         text = { Text(message) }, confirmButton = { TextButton({ model.message.value = "" }) { Text("Закрыть") } })
                 }
             }
@@ -77,34 +85,41 @@ private enum class Section(val label: String, @DrawableRes val icon: Int) {
     Collection("Коллекция", R.drawable.bookmark), Settings("Настройки", R.drawable.nav_settings)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
-    Row(
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 3.dp)
             .background(Color(0xFF1B1B23), RoundedCornerShape(21.dp))
             .border(1.dp, Color(0x0BFFFFFF), RoundedCornerShape(21.dp))
-            .selectableGroup().padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .selectableGroup().padding(5.dp)
     ) {
-        Section.entries.forEach { item ->
-            val selected = item == current
-            val color = if (selected) lime else Color(0xFF9996A7)
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                    .background(if (selected) Color(0x13D9F68B) else Color.Transparent)
-                    .selectable(selected, role = Role.Tab, onClick = { onSelect(item) })
-                    .heightIn(min = 56.dp).padding(vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
-            ) {
-                Icon(painterResource(item.icon), null, Modifier.size(20.dp), tint = color)
-                Text(item.label, color = color, fontSize = 10.sp, lineHeight = 12.sp)
+        val cellWidth = (maxWidth - 9.dp) / 4
+        val available = with(LocalDensity.current) { cellWidth.roundToPx() }
+        val columns = if (Section.entries.all { measurer.measure(it.label, labelStyle).size.width <= available }) 4 else 2
+        FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Section.entries.forEach { item ->
+                val selected = item == current
+                val color = if (selected) lime else Color(0xFF9996A7)
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) Color(0x13D9F68B) else Color.Transparent)
+                        .selectable(selected, role = Role.Tab, onClick = { onSelect(item) })
+                        .heightIn(min = 56.dp).padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                ) {
+                    Icon(painterResource(item.icon), null, Modifier.size(20.dp), tint = color)
+                    Text(item.label, color = color, style = labelStyle)
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
     val films = lib.index.catalog
@@ -136,12 +151,15 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
             }
         }.value
     }
-    val available = remember(lib.index) { lib.index.byGenre.keys.sorted() }
-    val catalog = remember(lib.index,query,genres,from,to,hideRated,ratings) {
+    val available = remember(lib.index) { lib.index.byGenre.keys.sortedBy(::genreLabel) }
+    val excluded = if (hideRated) ratings.keys else emptySet()
+    val catalog = remember(lib.index, query, genres, from, to, excluded) {
+        val search = query.trim()
+        if (search.isEmpty() && genres.isEmpty() && from.isEmpty() && to.isEmpty() && excluded.isEmpty()) return@remember films
+        val years = (from.toIntOrNull() ?: 0)..(to.toIntOrNull() ?: 9999)
         films.filter { f ->
-            f.title.contains(query.trim(),ignoreCase = true) && (!hideRated || f.id !in ratings) &&
-            (genres.isEmpty() || lib.index.genres.getValue(f.id).any { it in genres }) &&
-            f.year in (from.toIntOrNull() ?: 0)..(to.toIntOrNull() ?: 9999)
+            f.id !in excluded && f.year in years && f.title.contains(search, ignoreCase = true) &&
+                (genres.isEmpty() || lib.index.genres.getValue(f.id).any { it in genres })
         }
     }
     if (research && BuildConfig.DEBUG) { ResearchScreen(lib) { research = false }; return }
@@ -157,106 +175,133 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
     }) { padding ->
         val body = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
         if (film != null) {
-            FilmDetail(body, film, film.id in saved, ratings[film.id], ::leaveFilm,
-                { toggle(film.id) }, { showRating = true }, if (ranking?.picks?.any { it.film.id == film.id } == true) ({ explanation = film.id }) else null)
+            key(film.id) {
+                FilmDetail(body, film, film.id in saved, ratings[film.id], ::leaveFilm, { toggle(film.id) },
+                    { showRating = true }, if (ranking?.picks?.any { it.film.id == film.id } == true) ({ explanation = film.id }) else null)
+            }
         } else listState.SaveableStateProvider(section.name) {
-            val picks = ranking?.picks.orEmpty().map { it.film }
-            LazyColumn(body, contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.kadr), null, Modifier.size(32.dp), tint = Color.Unspecified)
-                        Text("Кадр", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (section == Section.Home) {
-                            Text(if (ratings.isEmpty()) "ПОДБОРКА НА СЕГОДНЯ" else "ПОДБОРКА ДЛЯ ВАС",
-                                color = lime, fontSize = 11.sp, letterSpacing = 1.4.sp)
+            val picks = ranking?.picks.orEmpty()
+            BoxWithConstraints(body) {
+                val tileWidth = 136.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val columns = ((maxWidth + 12.dp) / (tileWidth + 12.dp)).toInt().coerceIn(1, 4)
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.kadr), null, Modifier.size(32.dp), tint = Color.Unspecified)
+                            Text("Кадр", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         }
-                        val title = buildAnnotatedString {
-                            when (section) {
-                                Section.Home -> { append("Ваш "); withStyle(SpanStyle(color = lime)) { append("вечер.") } }
-                                Section.Catalog -> append("Найдите свой фильм")
-                                Section.Collection -> append("Моя коллекция")
-                                Section.Settings -> append(section.label)
-                            }
-                        }
-                        Text(title, fontSize = 35.sp, lineHeight = 38.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.Bold)
                     }
-                }
-                when (section) {
-                    Section.Home -> {
-                        val first = picks.firstOrNull()
-                        if (first != null) {
-                            item {
-                                FeaturedFilm(first, first.id in saved,
-                                    ranking!!.picks.first().reason, why = { explanation = first.id },
-                                    toggle = { toggle(first.id) }, open = { selected = first.id })
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (section == Section.Home) {
+                                Text(if (ratings.isEmpty()) "ПОДБОРКА НА СЕГОДНЯ" else "ПОДБОРКА ДЛЯ ВАС",
+                                    color = lime, fontSize = 11.sp, letterSpacing = 1.4.sp)
                             }
-                            if (picks.size > 1) {
-                                item {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Ещё может понравиться", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        TextButton(onClick = { section = Section.Catalog }) { Text("Все фильмы") }
-                                    }
+                            val title = buildAnnotatedString {
+                                when (section) {
+                                    Section.Home -> { append("Ваш "); withStyle(SpanStyle(color = lime)) { append("вечер.") } }
+                                    Section.Catalog -> append("Найдите свой фильм")
+                                    Section.Collection -> append("Моя коллекция")
+                                    Section.Settings -> append(section.label)
                                 }
+                            }
+                            Text(title, fontSize = 35.sp, lineHeight = 38.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    when (section) {
+                        Section.Home -> {
+                            val first = picks.firstOrNull()
+                            if (first != null) {
                                 item {
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        items(picks.drop(1), key = { it.id }) { movie ->
-                                            PosterTile(movie, Modifier.width(136.dp), movie.id in saved, ratings[movie.id]) { selected = movie.id }
+                                    FeaturedFilm(first.film, first.film.id in saved, first.reason,
+                                        why = { explanation = first.film.id }, toggle = { toggle(first.film.id) },
+                                        open = { selected = first.film.id })
+                                }
+                                if (picks.size > 1) {
+                                    item {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Ещё может понравиться", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            TextButton(onClick = { section = Section.Catalog }) { Text("Все фильмы") }
+                                        }
+                                    }
+                                    item {
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(picks.drop(1), key = { it.film.id }) { pick ->
+                                                val movie = pick.film
+                                                PosterTile(movie, Modifier.width(tileWidth.coerceAtMost(220.dp)), movie.id in saved, ratings[movie.id]) { selected = movie.id }
+                                            }
                                         }
                                     }
                                 }
+                            } else if (ranking == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) } else item { Empty("Вы оценили весь каталог.", "Открыть коллекцию") { showRated = true; section = Section.Collection } }
+                        }
+                        Section.Catalog -> {
+                            item {
+                                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                                    shape = RoundedCornerShape(14.dp), label = { Text("Название фильма") },
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    trailingIcon = if (query.isEmpty()) null else ({
+                                        IconButton({ query = "" }) { Icon(Icons.Default.Close, "Очистить поиск") }
+                                    }))
                             }
-                        } else if (ranking == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) } else item { Empty("Вы оценили весь каталог.", "Открыть коллекцию") { showRated = true; section = Section.Collection } }
-                    }
-                    Section.Catalog -> {
-                        item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Название фильма") }, leadingIcon = { Icon(Icons.Default.Search, null) }) }
-                        item {
-                            val count = genres.size + listOf(from.isNotEmpty(),to.isNotEmpty(),hideRated).count { it }
-                            OutlinedButton({ filtering = true }) { Text(if (count == 0) "Фильтры" else "Фильтры · " + count) }
-                            Text("Найдено: " + catalog.size, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (catalog.isEmpty()) item { Empty("Фильмы не найдены", "Сбросить поиск и фильтр") {
-                            query = ""; genres = arrayListOf(); from = ""; to = ""; hideRated = false
-                        } }
-                        items(catalog.chunked(2)) { pair ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                pair.forEach { movie -> PosterTile(movie, Modifier.weight(1f), movie.id in saved, ratings[movie.id]) { selected = movie.id } }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            item {
+                                val count = genres.size + listOf(from.isNotEmpty(),to.isNotEmpty(),hideRated).count { it }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OutlinedButton({ filtering = true }) {
+                                        Icon(painterResource(R.drawable.nav_settings), null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (count == 0) "Фильтры" else "Фильтры · $count")
+                                    }
+                                    Text("Найдено: " + catalog.size, Modifier.align(Alignment.CenterVertically),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            if (catalog.isEmpty()) item { Empty("Фильмы не найдены", "Сбросить поиск и фильтр") {
+                                query = ""; genres = arrayListOf(); from = ""; to = ""; hideRated = false
+                            } }
+                            if (columns == 1) {
+                                items(catalog, key = { it.id }) { movie ->
+                                    MovieRow(movie, ratings[movie.id], movie.id in saved) { selected = movie.id }
+                                }
+                            } else items((catalog.size + columns - 1) / columns, key = { catalog[it * columns].id }) { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    repeat(columns) { col ->
+                                        val movie = catalog.getOrNull(row * columns + col)
+                                        if (movie == null) Spacer(Modifier.weight(1f))
+                                        else PosterTile(movie, Modifier.weight(1f), movie.id in saved, ratings[movie.id]) { selected = movie.id }
+                                    }
+                                }
                             }
                         }
-                    }
-                    Section.Collection -> {
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(!showRated, { showRated = false }, label = { Text("Посмотреть · " + saved.size) })
-                                FilterChip(showRated, { showRated = true }, label = { Text("Оценки · " + ratings.size) })
+                        Section.Collection -> {
+                            item {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(!showRated, { showRated = false }, label = { Text("Посмотреть · " + saved.size) })
+                                    FilterChip(showRated, { showRated = true }, label = { Text("Оценки · " + ratings.size) })
+                                }
                             }
+                            val collection = films.filter { if (showRated) it.id in ratings else it.id in saved }
+                            if (collection.isEmpty()) item { Empty(if (showRated) "Здесь появятся оценённые фильмы." else "Сохраните первый фильм на вечер.", "Перейти в каталог") { section = Section.Catalog } }
+                            items(collection, key = { it.id }) { MovieRow(it, ratings[it.id], it.id in saved) { selected = it.id } }
                         }
-                        val collection = films.filter { if (showRated) it.id in ratings else it.id in saved }
-                        if (collection.isEmpty()) item { Empty(if (showRated) "Здесь появятся оценённые фильмы." else "Сохраните первый фильм на вечер.", "Перейти в каталог") { section = Section.Catalog } }
-                        items(collection, key = { it.id }) { MovieRow(it, ratings[it.id], it.id in saved) { selected = it.id } }
-                    }
-                    Section.Settings -> {
-                        item { Text("Каталог на устройстве", style = MaterialTheme.typography.titleLarge) }
-                        item { Text(if (lib.imported) "MovieLens 1M · ${films.size} фильмов · ${lib.availableVersion}" else "Авторский каталог · ${films.size} фильмов") }
-                        item { OutlinedButton({ importer.launch(arrayOf("*/*")) }, enabled = !importing) { Text(if (importing) "Импорт…" else "Импортировать каталог") } }
-                        if (lib.availableVersion.isNotEmpty()) item {
-                            TextButton({ model.set("active", if (lib.imported) "demo" else "ml-1m") }, enabled = !importing) { Text(if (lib.imported) "Открыть авторский каталог" else "Открыть MovieLens") }
+                        Section.Settings -> {
+                            item { Text("Каталог на устройстве", style = MaterialTheme.typography.titleLarge) }
+                            item { Text(if (lib.imported) "MovieLens 1M · ${films.size} фильмов · ${lib.availableVersion}" else "Авторский каталог · ${films.size} фильмов") }
+                            item { OutlinedButton({ importer.launch(arrayOf("*/*")) }, enabled = !importing) { Text(if (importing) "Импорт…" else "Импортировать каталог") } }
+                            if (lib.availableVersion.isNotEmpty()) item {
+                                TextButton({ model.set("active", if (lib.imported) "demo" else "ml-1m") }, enabled = !importing) { Text(if (lib.imported) "Открыть авторский каталог" else "Открыть MovieLens") }
+                            }
+                            item { ListItem(headlineContent = { Text("Учитывать мои оценки") }, trailingContent = {
+                                Switch(prioritizeGenres,{ model.set("personal",it.toString()) })
+                            }) }
+                            item { Text("Режим подбора", style = MaterialTheme.typography.titleLarge) }
+                            item { Column { Mode.entries.forEach { m ->
+                                FilterChip(lib.mode == m, { model.set("mode",m.name) }, label = { Text(m.label) })
+                            } } }
+                            item { Text("Режим задаёт число кандидатов и глубину поиска похожих фильмов. В автоматическом режиме бюджет зависит от размера истории.") }
+                            if (BuildConfig.DEBUG) item { OutlinedButton({ research = true }) { Text("Стенд исследования") } }
+                            item { TextButton({ confirming = true }) { Text("Сбросить личные данные") } }
                         }
-                        item { ListItem(headlineContent = { Text("Учитывать мои оценки") }, trailingContent = {
-                            Switch(prioritizeGenres,{ model.set("personal",it.toString()) })
-                        }) }
-                        item { Text("Режим подбора", style = MaterialTheme.typography.titleLarge) }
-                        item { Column { Mode.entries.forEach { m ->
-                            FilterChip(lib.mode == m, { model.set("mode",m.name) }, label = { Text(m.label) })
-                        } } }
-                        item { Text("Режим задаёт число кандидатов и глубину поиска похожих фильмов. В автоматическом режиме бюджет зависит от размера истории.") }
-                        if (BuildConfig.DEBUG) item { OutlinedButton({ research = true }) { Text("Стенд исследования") } }
-                        item { TextButton({ confirming = true }) { Text("Сбросить личные данные") } }
                     }
                 }
             }
@@ -281,12 +326,14 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
 }
 
 @Composable
-private fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit, toggle: () -> Unit, rate: () -> Unit, why: (() -> Unit)?) {
+internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit, toggle: () -> Unit, rate: () -> Unit, why: (() -> Unit)?) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = back) { Text("‹  Назад") }
-        Poster(film, Modifier.fillMaxWidth().height(240.dp), large = true)
+        Poster(film, Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(1.55f), large = true)
         Text(film.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text(film.genre + "  ·  " + film.year, color = lime)
+        Text(film.metadata(), color = lime)
+        if (film.cover == 0) Text("Жанровая иллюстрация", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (film.summary.isNotBlank()) Text(film.summary, style = MaterialTheme.typography.bodyLarge)
         if (why != null) TextButton(why) { Text("Почему этот фильм?") }
         Button(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "✓  В списке · убрать" else "Добавить в «Посмотреть»") }
@@ -298,10 +345,10 @@ private fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: I
 internal fun MovieRow(film: Film, rating: Int?, saved: Boolean, open: () -> Unit) {
     Surface(onClick = open, color = palette.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Poster(film, Modifier.size(64.dp, 80.dp), showTitle = false)
+            Poster(film, Modifier.size(64.dp, 80.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(film.title, style = MaterialTheme.typography.titleMedium)
-                Text(film.genre + " · " + film.year, style = MaterialTheme.typography.bodySmall)
+                Text(film.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
                 if (rating != null) Text("★ $rating / 5", color = lime)
             }
             if (saved) Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", tint = lime)
@@ -325,8 +372,9 @@ private fun Empty(message: String, action: String, click: () -> Unit) {
 @Composable
 internal fun RatingSheet(title: String, current: Int?, dismiss: () -> Unit, commit: (Int) -> Unit) {
     var score by rememberSaveable(title) { mutableIntStateOf(current ?: 0) }
-    ModalBottomSheet(onDismissRequest = dismiss) {
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Оценить фильм", style = MaterialTheme.typography.headlineSmall)
             Text(title)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

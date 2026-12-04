@@ -20,6 +20,7 @@ for (const line of lines('ratings.dat')) {
 }
 const n = movies.length;
 const counts = new Uint16Array(n), total = new Uint32Array(n), sums = new Uint32Array(n);
+const distribution = movies.map(() => [0, 0, 0, 0, 0]);
 const pairs = new Uint16Array(n*n);
 const held = [], train = [];
 for (const [user,rows] of profiles) {
@@ -35,6 +36,7 @@ for (const [user,rows] of profiles) {
     for (const [id,rating] of rows) {
         const i=index.get(id);
         total[i]++; sums[i]+=rating;
+        distribution[i][rating-1]++;
         if (rating>=4) { counts[i]++; liked.push(i); }
     }
     for (const i of liked) for (const j of liked) if(i!==j) pairs[i*n+j]++;
@@ -51,5 +53,8 @@ const neighbors = movies.map((movie,i)=>{
 const payload=JSON.stringify({schema:1,dataset:'ml-1m',sourceHash,split:'kadr-v1',trainUsersHash:sha(JSON.stringify(train)),movies,neighbors});
 const hash=sha(payload);
 fs.writeFileSync(base+'ml-1m.kadr.json',JSON.stringify({sha256:hash,payload}));
+fs.writeFileSync(base+'ml-1m.stats.json', JSON.stringify({
+    dataset: hash, votes: Object.fromEntries(movies.map((movie, i) => [movie[0], distribution[i]]))
+}));
 fs.writeFileSync(base+'evaluation.json',JSON.stringify(held));
 console.log(JSON.stringify({version:hash.slice(0,12),movies:n,train:train.length,held:held.length,edges:neighbors.reduce((s,r)=>s+r[1].length,0)}));

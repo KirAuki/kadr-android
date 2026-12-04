@@ -40,7 +40,7 @@ fun ResearchScreen(lib: Library, close: () -> Unit) {
         item { TextButton({ if (result.isNotEmpty()) result = "" else close() }) { Text("‹  Назад") } }
         item { Text(if (result.isEmpty()) "Стенд исследования" else "Результаты", style = MaterialTheme.typography.headlineMedium) }
         if (result.isEmpty()) {
-            item { Text("Фильмов: ${lib.index.catalog.size} · Оценок: ${lib.ratings.size}") }
+            item { Text("Фильмов: ${lib.index.catalog.size} · Оценок: ${lib.catalogRatings.size}") }
             item { Text("Один прогрев и пять измерений на текущем профиле. Измеряется ранжирование по индексу в памяти.") }
             item { Text("Метод",style = MaterialTheme.typography.titleMedium) }
             item {
@@ -58,12 +58,12 @@ fun ResearchScreen(lib: Library, close: () -> Unit) {
                     try {
                         val runs = withContext(Dispatchers.Default) {
                             val ctx = currentCoroutineContext()
-                            rank(lib.index,lib.ratings,true,mode,method) { ctx.ensureActive() }
-                            List(5) { rank(lib.index,lib.ratings,true,mode,method) { ctx.ensureActive() } }
+                            rank(lib.index,lib.catalogRatings,true,mode,method) { ctx.ensureActive() }
+                            List(5) { rank(lib.index,lib.catalogRatings,true,mode,method) { ctx.ensureActive() } }
                         }
                         val r = runs.first()
                         val ms = runs.map { it.elapsedNs }.sorted()[2] / 1e6
-                        val version = if (lib.imported) lib.availableVersion else "demo-v1"
+                        val version = lib.availableVersion
                         output = buildString {
                             appendLine("run,dataset,mode,method,history,C,L,candidates,visits,edges,accumulator_bytes,elapsed_ns,top_ids,rank_version")
                             runs.forEachIndexed { i,v -> appendLine(listOf(i+1,version,mode.name,method.name,v.history,v.limit,v.depth,v.candidates,v.visits,v.edges,v.accumulatorBytes,v.elapsedNs,v.picks.joinToString("|"){it.film.id.toString()},RANKING_VERSION).joinToString(",")) }

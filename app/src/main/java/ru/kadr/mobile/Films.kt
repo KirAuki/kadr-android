@@ -2,7 +2,16 @@ package ru.kadr.mobile
 
 import androidx.annotation.DrawableRes
 
-data class Film(val id: Int, val title: String, val year: Int, val genre: String, @DrawableRes val cover: Int, val summary: String)
+data class Film(val id: Int, val title: String, val year: Int, val genre: String, @DrawableRes val cover: Int,
+                val summary: String, val catalogTitle: String = "", val facts: FilmFacts = FilmFacts()) {
+    val searchableTitle = listOf(title, catalogTitle, displayCatalogTitle(catalogTitle)).joinToString("\n").lowercase().replace('ё', 'е')
+}
+
+data class FilmFacts(val directors: List<String> = emptyList(), val countries: List<String> = emptyList(),
+                     val minutes: Int? = null, val votes: List<Int> = emptyList()) {
+    val voteCount = votes.sum()
+    val average = if (voteCount > 0) votes.withIndex().sumOf { (index, count) -> (index + 1) * count }.toDouble() / voteCount else null
+}
 
 val films = listOf(
     Film(1, "За пределами света", 2024, "Фантастика", R.drawable.poster_1, "На краю вечной ночи астроном ловит сигнал с маяка, который давно погас. Чтобы узнать отправителя, ей предстоит пересечь границу света."),

@@ -17,34 +17,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun Introduction(lib: Library, finish: (Boolean) -> Unit, rate: (Int, Int) -> Unit) {
-    var choosing by rememberSaveable { mutableStateOf(false) }
+fun FirstRatings(lib: Library, close: () -> Unit, rate: (Int, Int) -> Unit) {
+    val starters = remember(lib.index) {
+        val highlights = listOf(1, 2571, 318, 2, 858, 1270, 480, 356, 2019, 904, 260, 296, 50, 3114, 589, 1097)
+            .mapNotNull { lib.index.byId[IMPORT_OFFSET + it] }
+        (highlights + lib.index.popular.take(16)).distinctBy { it.id }.take(16)
+    }
     var editing by rememberSaveable { mutableIntStateOf(0) }
-    BackHandler(choosing && editing == 0) { choosing = false }
+    BackHandler(editing == 0, onBack = close)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(20.dp)) {
-            if (!choosing) {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Кадр", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        lib.index.catalog.take(3).forEach { Poster(it, Modifier.weight(1f).heightIn(max = 174.dp).aspectRatio(0.7f)) }
-                    }
-                    Text("Что посмотреть сегодня?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                    Text("Оцените знакомые фильмы. Мы подберём кино по вашему вкусу и объясним каждый выбор.")
-                    Button({ choosing = true }, Modifier.fillMaxWidth()) { Text("Подобрать фильмы") }
-                    OutlinedButton({ finish(true) }, Modifier.fillMaxWidth()) { Text("Пока посмотреть каталог") }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { TextButton(close) { Text("‹  Назад") } }
+                item { Text("Что вы уже смотрели?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+                item { Text("Оценено: " + lib.catalogRatings.size) }
+                items(starters, key = { it.id }) { f ->
+                    MovieRow(f,lib.ratings[f.id],f.id in lib.saved) { editing = f.id }
                 }
-            } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { TextButton({ choosing = false }) { Text("‹  Назад") } }
-                    item { Text("Что вы уже смотрели?", style = MaterialTheme.typography.headlineMedium) }
-                    item { Text("Оценено: " + lib.ratings.size) }
-                    items(lib.index.catalog.take(16), key = { it.id }) { f ->
-                        MovieRow(f,lib.ratings[f.id],f.id in lib.saved) { editing = f.id }
-                    }
-                }
-                Button({ finish(false) }, Modifier.fillMaxWidth()) { Text(if (lib.ratings.isEmpty()) "Продолжить без оценок" else "Готово, показать подборку") }
             }
+            Button(close, Modifier.fillMaxWidth()) { Text(if (lib.catalogRatings.isEmpty()) "Вернуться к подборке" else "Готово, показать подборку") }
         }
         lib.index.byId[editing]?.let { f -> RatingSheet(f.title,lib.ratings[f.id],{ editing = 0 }) { rate(f.id,it); editing = 0 } }
     }

@@ -131,7 +131,7 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
             source[pos] != 0 -> "По оценкам зрителей фильм похож на «" + index.byId.getValue(source[pos]).title + "», который вам понравился."
             matching != null && basis != null -> "Вам понравился фильм «" + index.byId.getValue(basis).title + "». Общий жанр: " + genreLabel(matching).lowercase() + "."
             norm > 0 || support[pos] > 0 -> "Место в подборке рассчитано по вашим оценкам и доступным признакам фильма."
-            id >= IMPORT_OFFSET -> "Стартовая подборка по популярности в обучающей части MovieLens."
+            id >= IMPORT_OFFSET -> "Фильм попал в подборку по оценкам зрителей MovieLens."
             else -> "Из стартовой подборки «Кадра»."
         }
         Pick(film, score, reason, basis)

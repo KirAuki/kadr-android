@@ -14,12 +14,13 @@ data class Setting(@PrimaryKey val name: String, val value: String)
 
 @Dao
 interface CatalogDao {
-    @Query("SELECT EXISTS(SELECT 1 FROM movies)") fun hasMovies(): Boolean
-    @Query("SELECT * FROM movies ORDER BY id") fun movies(): List<MovieRecord>
+    @Query("SELECT EXISTS(SELECT 1 FROM movies WHERE id >= 1000000)") fun hasMovieLens(): Boolean
+    @Query("SELECT * FROM movies WHERE id >= 1000000 ORDER BY id") fun movies(): List<MovieRecord>
     @Query("SELECT * FROM neighbors ORDER BY source,position") fun edges(): List<Neighbor>
     @Query("SELECT * FROM personal WHERE id = :id") fun person(id: Int): Personal?
     @Query("SELECT * FROM personal") fun profile(): List<Personal>
     @Query("SELECT * FROM settings") fun settings(): List<Setting>
+    @Query("SELECT value FROM settings WHERE name = :name") fun setting(name: String): String?
     @Insert fun insertMovies(rows: List<MovieRecord>)
     @Insert fun insertEdges(rows: List<Neighbor>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun put(row: Personal)

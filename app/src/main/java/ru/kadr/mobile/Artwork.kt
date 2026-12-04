@@ -3,6 +3,8 @@ package ru.kadr.mobile
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,23 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, ope
 }
 
 @Composable
+internal fun FilmShelf(title: String, films: List<Film>, saved: Set<Int>, ratings: Map<Int, Int>,
+                       open: (Int) -> Unit, showAll: (() -> Unit)? = null) {
+    val width = (136.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).coerceAtMost(220.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (showAll != null) TextButton(showAll) { Text("Все фильмы") }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(films, key = { it.id }) { film ->
+                PosterTile(film, Modifier.width(width), film.id in saved, ratings[film.id]) { open(film.id) }
+            }
+        }
+    }
+}
+
+@Composable
 fun FeaturedFilm(film: Film, saved: Boolean, reason: String, why: () -> Unit, toggle: () -> Unit, open: () -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column {
@@ -65,7 +85,8 @@ fun FeaturedFilm(film: Film, saved: Boolean, reason: String, why: () -> Unit, to
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(film.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(film.metadata(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(reason, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(film.summary.ifBlank { reason }, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = why) { Text("Почему этот фильм?") }
                 Button(onClick = open, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                     Text("О фильме", Modifier.weight(1f))

@@ -1,3 +1,7 @@
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.kapt")
@@ -12,8 +16,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
     if (providers.gradleProperty("kadrIsolatedTest").isPresent) {
         buildTypes.getByName("debug") { applicationIdSuffix = ".qa" }
@@ -25,6 +29,48 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
+val researchData = rootProject.file("research/local")
+val catalogFiles = listOf("ml-1m.kadr.json", "ml-1m.stats.json")
+val prepareMovieLens by tasks.registering {
+    outputs.files(catalogFiles.map { researchData.resolve(it) })
+    onlyIf { catalogFiles.any { !researchData.resolve(it).isFile } }
+    doLast {
+        researchData.mkdirs()
+        val archive = researchData.resolve("ml-1m.zip")
+        val expected = "a6898adb50b9ca05aa231689da44c217cb524e7ebd39d264c56e2832f2c54e20"
+        fun checked(bytes: ByteArray): ByteArray {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            check(digest == expected) { "MovieLens archive checksum mismatch" }
+            return bytes
+        }
+        if (archive.isFile) checked(archive.readBytes()) else {
+            check(!gradle.startParameter.isOffline) { "First build needs the MovieLens archive in research/local or network access." }
+            val connection = URI("https://files.grouplens.org/datasets/movielens/ml-1m.zip").toURL().openConnection()
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            archive.writeBytes(checked(connection.getInputStream().use { it.readBytes() }))
+        }
+        ZipFile(archive).use { zip ->
+            for (name in listOf("movies.dat", "ratings.dat")) {
+                val target = researchData.resolve("ml-1m/$name")
+                target.parentFile.mkdirs()
+                zip.getInputStream(zip.getEntry("ml-1m/$name")).use { stream ->
+                    target.outputStream().use { stream.copyTo(it) }
+                }
+            }
+        }
+        project.exec { workingDir(rootProject.projectDir); commandLine("node", "research/prepare.mjs") }
+    }
+}
+val bundledAssets = layout.buildDirectory.dir("generated/movielens/assets")
+val bundleMovieLens by tasks.registering(Sync::class) {
+    dependsOn(prepareMovieLens)
+    from(researchData) { include(catalogFiles) }
+    into(bundledAssets)
+}
+android.sourceSets.getByName("main").assets.srcDir(bundledAssets)
+tasks.named("preBuild") { dependsOn(bundleMovieLens) }
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

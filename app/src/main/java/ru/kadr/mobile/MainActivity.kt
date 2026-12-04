@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,20 +59,17 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val lib = library
                     if (lib == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (message.isEmpty()) CircularProgressIndicator() else Column(
+                        if (message.isEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            CircularProgressIndicator()
+                            Text("Открываем каталог фильмов", style = MaterialTheme.typography.bodyMedium)
+                        } else Column(
                             Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(message)
                             Button({ model.message.value = ""; model.load() }) { Text("Повторить загрузку") }
                         }
-                    } else key(lib.imported, lib.availableVersion) {
-                        var startCatalog by rememberSaveable { mutableStateOf(false) }
-                        if (!lib.welcomed) Introduction(lib, { catalog ->
-                            startCatalog = catalog
-                            model.set("welcome","true")
-                        }, model::rate)
-                        else Kadr(lib,model,startCatalog)
-                    }
+                    } else key(lib.availableVersion) { Kadr(lib,model) }
                     if (lib != null && message.isNotEmpty()) AlertDialog(onDismissRequest = { model.message.value = "" },
                         text = { Text(message) }, confirmButton = { TextButton({ model.message.value = "" }) { Text("Закрыть") } })
                 }
@@ -121,17 +119,23 @@ private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
+private fun Kadr(lib: Library, model: LibraryModel) {
     val films = lib.index.catalog
     val saved = lib.saved
     val ratings = lib.ratings
     val prioritizeGenres = lib.personal
     val toggle = model::toggle
     val rate = model::rate
-    var section by rememberSaveable { mutableStateOf(if (startCatalog) Section.Catalog else Section.Home) }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    var returnFilm by rememberSaveable { mutableIntStateOf(0) }
-    fun leaveFilm() { selected = returnFilm; returnFilm = 0 }
+    var section by rememberSaveable { mutableStateOf(Section.Home) }
+    var firstRatings by rememberSaveable { mutableStateOf(false) }
+    var filmPath by rememberSaveable { mutableStateOf(intArrayOf()) }
+    val selected = filmPath.lastOrNull() ?: 0
+    val detailState = rememberSaveableStateHolder()
+    fun openFilm(id: Int) { if (id != selected) filmPath += id }
+    fun leaveFilm() {
+        filmPath = filmPath.copyOf((filmPath.size - 1).coerceAtLeast(0))
+        if (selected !in filmPath) detailState.removeState(selected)
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var genres by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var from by rememberSaveable { mutableStateOf("") }
@@ -143,30 +147,39 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
     var research by rememberSaveable { mutableStateOf(false) }
     val importing by model.importing.collectAsState()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::import) }
-    val ranking = key(lib.index,ratings,prioritizeGenres,lib.mode) {
+    val ranking = key(lib.index,lib.catalogRatings,prioritizeGenres,lib.mode) {
         produceState<Ranking?>(initialValue = null) {
             value = withContext(Dispatchers.Default) {
                 val ctx = currentCoroutineContext()
-                rank(lib.index,ratings,prioritizeGenres,lib.mode) { ctx.ensureActive() }
+                rank(lib.index,lib.catalogRatings,prioritizeGenres,lib.mode) { ctx.ensureActive() }
             }
         }.value
     }
     val available = remember(lib.index) { lib.index.byGenre.keys.sortedBy(::genreLabel) }
     val excluded = if (hideRated) ratings.keys else emptySet()
     val catalog = remember(lib.index, query, genres, from, to, excluded) {
-        val search = query.trim()
+        val search = query.trim().lowercase().replace('ё', 'е')
         if (search.isEmpty() && genres.isEmpty() && from.isEmpty() && to.isEmpty() && excluded.isEmpty()) return@remember films
         val years = (from.toIntOrNull() ?: 0)..(to.toIntOrNull() ?: 9999)
         films.filter { f ->
-            f.id !in excluded && f.year in years && f.title.contains(search, ignoreCase = true) &&
+            f.id !in excluded && f.year in years && f.searchableTitle.contains(search) &&
                 (genres.isEmpty() || lib.index.genres.getValue(f.id).any { it in genres })
         }
     }
-    if (research && BuildConfig.DEBUG) { ResearchScreen(lib) { research = false }; return }
     var showRated by rememberSaveable { mutableStateOf(false) }
     var showRating by rememberSaveable { mutableStateOf(false) }
-    val film = lib.index.byId[selected]
-    val listState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val film = lib.film(selected)
+    val listState = rememberSaveableStateHolder()
+    if (research && BuildConfig.DEBUG) { ResearchScreen(lib) { research = false }; return }
+    if (firstRatings) { FirstRatings(lib, { firstRatings = false }, rate); return }
+    fun openGenre(key: String, years: IntRange?) {
+        filmPath.forEach { detailState.removeState(it) }
+        filmPath = intArrayOf()
+        query = ""; genres = arrayListOf(key); hideRated = false
+        from = years?.first?.toString().orEmpty(); to = years?.last?.toString().orEmpty()
+        listState.removeState(Section.Catalog.name)
+        section = Section.Catalog
+    }
     BackHandler(enabled = !showRating && !filtering && explanation == 0 && !confirming && (film != null || section != Section.Home)) {
         if (film != null) leaveFilm() else section = Section.Home
     }
@@ -175,9 +188,16 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
     }) { padding ->
         val body = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
         if (film != null) {
-            key(film.id) {
-                FilmDetail(body, film, film.id in saved, ratings[film.id], ::leaveFilm, { toggle(film.id) },
-                    { showRating = true }, if (ranking?.picks?.any { it.film.id == film.id } == true) ({ explanation = film.id }) else null)
+            detailState.SaveableStateProvider(film.id) {
+                val related = remember(lib.index, film.id) { lib.index.related(film) }
+                FilmDetail(Modifier.fillMaxSize().padding(padding), film, film.id in saved, ratings[film.id],
+                    ::leaveFilm, { toggle(film.id) }, { showRating = true },
+                    if (ranking?.picks?.any { it.film.id == film.id } == true) ({ explanation = film.id }) else null,
+                    if (film.id in lib.index.byId) ({ key -> openGenre(key, null) }) else null) {
+                    if (related.isNotEmpty()) FilmShelf(
+                        if (lib.index.neighbors[film.id].isNullOrEmpty()) "В тех же жанрах" else "Похожие фильмы",
+                        related, saved, ratings, ::openFilm)
+                }
             }
         } else listState.SaveableStateProvider(section.name) {
             val picks = ranking?.picks.orEmpty()
@@ -194,7 +214,7 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (section == Section.Home) {
-                                Text(if (ratings.isEmpty()) "ПОДБОРКА НА СЕГОДНЯ" else "ПОДБОРКА ДЛЯ ВАС",
+                                Text(if (lib.catalogRatings.isEmpty()) "ПОДБОРКА НА СЕГОДНЯ" else "ПОДБОРКА ДЛЯ ВАС",
                                     color = lime, fontSize = 11.sp, letterSpacing = 1.4.sp)
                             }
                             val title = buildAnnotatedString {
@@ -215,7 +235,10 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
                                 item {
                                     FeaturedFilm(first.film, first.film.id in saved, first.reason,
                                         why = { explanation = first.film.id }, toggle = { toggle(first.film.id) },
-                                        open = { selected = first.film.id })
+                                        open = { openFilm(first.film.id) })
+                                }
+                                if (lib.catalogRatings.isEmpty()) item {
+                                    OutlinedButton({ firstRatings = true }, Modifier.fillMaxWidth()) { Text("Оценить знакомые фильмы") }
                                 }
                                 if (picks.size > 1) {
                                     item {
@@ -228,12 +251,20 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             items(picks.drop(1), key = { it.film.id }) { pick ->
                                                 val movie = pick.film
-                                                PosterTile(movie, Modifier.width(tileWidth.coerceAtMost(220.dp)), movie.id in saved, ratings[movie.id]) { selected = movie.id }
+                                                PosterTile(movie, Modifier.width(tileWidth.coerceAtMost(220.dp)), movie.id in saved, ratings[movie.id]) { openFilm(movie.id) }
                                             }
                                         }
                                     }
                                 }
                             } else if (ranking == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) } else item { Empty("Вы оценили весь каталог.", "Открыть коллекцию") { showRated = true; section = Section.Collection } }
+                            shelves.forEach { shelf ->
+                                if (shelf.genre in lib.index.byGenre) item(key = shelf.genre) {
+                                    val selection = remember(lib.index, shelf) { lib.index.shelfFilms(shelf) }
+                                    if (selection.isNotEmpty()) FilmShelf(shelf.title, selection, saved, ratings, ::openFilm) {
+                                        openGenre(shelf.genre, shelf.years)
+                                    }
+                                }
+                            }
                         }
                         Section.Catalog -> {
                             item {
@@ -261,14 +292,14 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
                             } }
                             if (columns == 1) {
                                 items(catalog, key = { it.id }) { movie ->
-                                    MovieRow(movie, ratings[movie.id], movie.id in saved) { selected = movie.id }
+                                    MovieRow(movie, ratings[movie.id], movie.id in saved) { openFilm(movie.id) }
                                 }
                             } else items((catalog.size + columns - 1) / columns, key = { catalog[it * columns].id }) { row ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     repeat(columns) { col ->
                                         val movie = catalog.getOrNull(row * columns + col)
                                         if (movie == null) Spacer(Modifier.weight(1f))
-                                        else PosterTile(movie, Modifier.weight(1f), movie.id in saved, ratings[movie.id]) { selected = movie.id }
+                                        else PosterTile(movie, Modifier.weight(1f), movie.id in saved, ratings[movie.id]) { openFilm(movie.id) }
                                     }
                                 }
                             }
@@ -280,17 +311,13 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
                                     FilterChip(showRated, { showRated = true }, label = { Text("Оценки · " + ratings.size) })
                                 }
                             }
-                            val collection = films.filter { if (showRated) it.id in ratings else it.id in saved }
+                            val collection = (if (showRated) ratings.keys else saved).sorted().mapNotNull(lib::film)
                             if (collection.isEmpty()) item { Empty(if (showRated) "Здесь появятся оценённые фильмы." else "Сохраните первый фильм на вечер.", "Перейти в каталог") { section = Section.Catalog } }
-                            items(collection, key = { it.id }) { MovieRow(it, ratings[it.id], it.id in saved) { selected = it.id } }
+                            items(collection, key = { it.id }) { MovieRow(it, ratings[it.id], it.id in saved) { openFilm(it.id) } }
                         }
                         Section.Settings -> {
                             item { Text("Каталог на устройстве", style = MaterialTheme.typography.titleLarge) }
-                            item { Text(if (lib.imported) "MovieLens 1M · ${films.size} фильмов · ${lib.availableVersion}" else "Авторский каталог · ${films.size} фильмов") }
-                            item { OutlinedButton({ importer.launch(arrayOf("*/*")) }, enabled = !importing) { Text(if (importing) "Импорт…" else "Импортировать каталог") } }
-                            if (lib.availableVersion.isNotEmpty()) item {
-                                TextButton({ model.set("active", if (lib.imported) "demo" else "ml-1m") }, enabled = !importing) { Text(if (lib.imported) "Открыть авторский каталог" else "Открыть MovieLens") }
-                            }
+                            item { Text("MovieLens 1M · ${films.size} фильмов") }
                             item { ListItem(headlineContent = { Text("Учитывать мои оценки") }, trailingContent = {
                                 Switch(prioritizeGenres,{ model.set("personal",it.toString()) })
                             }) }
@@ -300,6 +327,9 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
                             } } }
                             item { Text("Режим задаёт число кандидатов и глубину поиска похожих фильмов. В автоматическом режиме бюджет зависит от размера истории.") }
                             if (BuildConfig.DEBUG) item { OutlinedButton({ research = true }) { Text("Стенд исследования") } }
+                            item { TextButton({ importer.launch(arrayOf("*/*")) }, enabled = !importing) {
+                                Text(if (importing) "Обновление…" else "Обновить каталог из файла")
+                            } }
                             item { TextButton({ confirming = true }) { Text("Сбросить личные данные") } }
                         }
                     }
@@ -311,10 +341,10 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
         genres = ArrayList(g); from = a; to = b; hideRated = h; filtering = false
     }
     ranking?.picks?.find { it.film.id == explanation }?.let { pick ->
-        Explanation(pick,{ explanation = 0 }) { id -> returnFilm = selected; selected = id; explanation = 0 }
+        Explanation(pick,{ explanation = 0 }) { id -> openFilm(id); explanation = 0 }
     }
     if (confirming) AlertDialog(onDismissRequest = { confirming = false }, title = { Text("Сбросить личные данные?") },
-        text = { Text("Оценки и закладки обоих каталогов будут удалены. Подбор вернётся в автоматический режим.") },
+        text = { Text("Оценки и закладки будут удалены. Подбор вернётся в автоматический режим.") },
         confirmButton = { TextButton({ model.reset(); confirming = false }) { Text("Сбросить") } },
         dismissButton = { TextButton({ confirming = false }) { Text("Отмена") } })
     if (showRating && film != null) {
@@ -322,22 +352,6 @@ private fun Kadr(lib: Library, model: LibraryModel, startCatalog: Boolean) {
             rate(film.id, it)
             showRating = false
         }
-    }
-}
-
-@Composable
-internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit, toggle: () -> Unit, rate: () -> Unit, why: (() -> Unit)?) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TextButton(onClick = back) { Text("‹  Назад") }
-        Poster(film, Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(1.55f), large = true)
-        Text(film.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text(film.metadata(), color = lime)
-        if (film.cover == 0) Text("Жанровая иллюстрация", style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (film.summary.isNotBlank()) Text(film.summary, style = MaterialTheme.typography.bodyLarge)
-        if (why != null) TextButton(why) { Text("Почему этот фильм?") }
-        Button(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "✓  В списке · убрать" else "Добавить в «Посмотреть»") }
-        OutlinedButton(onClick = rate, modifier = Modifier.fillMaxWidth()) { Text(rating?.let { "Ваша оценка: $it из 5" } ?: "Оценить фильм") }
     }
 }
 

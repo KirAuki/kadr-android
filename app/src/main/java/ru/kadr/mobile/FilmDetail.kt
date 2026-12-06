@@ -76,6 +76,7 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
                     }
                 }
             }
+            if (saved) FilmReminderButton(film)
             if (film.summary.isNotBlank()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Сюжет", style = type.titleLarge, fontWeight = FontWeight.Bold)

@@ -7,3 +7,5 @@ local.properties
 *.jks
 *.keystore
 research/local/
+/PROJECT_PLAN.md
+/project-plan/

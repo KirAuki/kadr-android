@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application android:label="Кадр" android:icon="@drawable/kadr" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name=".FilmReminderService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

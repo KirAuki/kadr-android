@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.*
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
                 val message by model.message.collectAsState()
                 Surface(Modifier.fillMaxSize()) {
                     val lib = library
+                    var firstContent by remember { mutableStateOf(false) }
+                    ReportDrawnWhen { firstContent || (lib == null && message.isNotEmpty()) }
                     if (lib == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (message.isEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -69,7 +72,7 @@ class MainActivity : ComponentActivity() {
                             Text(message)
                             Button({ model.message.value = ""; model.load() }) { Text("Повторить загрузку") }
                         }
-                    } else key(lib.availableVersion) { Kadr(lib,model) }
+                    } else key(lib.availableVersion) { Kadr(lib, model, intent.getIntExtra(REMINDER_FILM, 0)) { firstContent = true } }
                     if (lib != null && message.isNotEmpty()) AlertDialog(onDismissRequest = { model.message.value = "" },
                         text = { Text(message) }, confirmButton = { TextButton({ model.message.value = "" }) { Text("Закрыть") } })
                 }
@@ -119,7 +122,7 @@ private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun Kadr(lib: Library, model: LibraryModel) {
+private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: () -> Unit) {
     val films = lib.index.catalog
     val saved = lib.saved
     val ratings = lib.ratings
@@ -128,7 +131,7 @@ private fun Kadr(lib: Library, model: LibraryModel) {
     val rate = model::rate
     var section by rememberSaveable { mutableStateOf(Section.Home) }
     var firstRatings by rememberSaveable { mutableStateOf(false) }
-    var filmPath by rememberSaveable { mutableStateOf(intArrayOf()) }
+    var filmPath by rememberSaveable { mutableStateOf(if (initialFilm > 0 && lib.film(initialFilm) != null) intArrayOf(initialFilm) else intArrayOf()) }
     val selected = filmPath.lastOrNull() ?: 0
     val detailState = rememberSaveableStateHolder()
     fun openFilm(id: Int) { if (id != selected) filmPath += id }
@@ -155,6 +158,7 @@ private fun Kadr(lib: Library, model: LibraryModel) {
             }
         }.value
     }
+    if (ranking != null || selected != 0) SideEffect(onReady)
     val available = remember(lib.index) { lib.index.byGenre.keys.sortedBy(::genreLabel) }
     val excluded = if (hideRated) ratings.keys else emptySet()
     val catalog = remember(lib.index, query, genres, from, to, excluded) {

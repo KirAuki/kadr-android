@@ -80,7 +80,10 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
 
     private fun update(id: Int, change: (Personal) -> Personal) = execute {
         if (mutableLibrary.value?.film(id) != null) {
-            dao.put(change(dao.person(id) ?: Personal(id)))
+            val previous = dao.person(id) ?: Personal(id)
+            val next = change(previous)
+            dao.put(next)
+            if (previous.saved && !next.saved) cancelFilmReminder(getApplication(), id)
             refresh()
         }
     }
@@ -93,6 +96,7 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
             dao.put(Setting("personal","true"))
             dao.put(Setting("mode",Mode.Auto.name))
         }
+        clearFilmReminders(getApplication())
         refresh()
     }
     fun import(uri: Uri) {

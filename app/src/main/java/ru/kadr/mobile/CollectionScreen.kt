@@ -1,0 +1,96 @@
+package ru.kadr.mobile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/** Screens 08 and 09: one collection with the tabs «Посмотреть» and «Оценки», latest changes first. */
+internal fun LazyListScope.collectionItems(
+    lib: Library, showRated: Boolean, onTab: (Boolean) -> Unit, open: (Int) -> Unit,
+    unsave: (Film) -> Unit, editRating: (Int) -> Unit, findFilm: () -> Unit, rateFirst: () -> Unit,
+) {
+    item { ScreenTitle("Моя коллекция", "Ваши планы и впечатления.") }
+    item {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardColor).padding(5.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            CollectionTab("Посмотреть · ${lib.saved.size}", !showRated, Modifier.weight(1f)) { onTab(false) }
+            CollectionTab("Оценки · ${lib.ratings.size}", showRated, Modifier.weight(1f)) { onTab(true) }
+        }
+    }
+    val ids = if (showRated) lib.ratingOrder else lib.savedOrder
+    val list = ids.mapNotNull(lib::film)
+    if (list.isEmpty()) item {
+        if (showRated) EmptyState(R.drawable.spark, "Пока без оценок", "Оцените знакомые фильмы, чтобы рассказать о своём вкусе.",
+            "Оценить знакомые фильмы", rateFirst)
+        else EmptyState(R.drawable.bookmark, "Здесь будут ваши планы на вечер",
+            "Сохраняйте интересные фильмы. Они будут ждать вас здесь.", "Найти фильм", findFilm)
+    }
+    items(list, key = { (if (showRated) "r" else "s") + it.id }) { film ->
+        Column {
+            if (showRated) CollectionRow(film, lib.ratings[film.id], { open(film.id) }) {
+                SquareButton(R.drawable.nav_settings, "Изменить оценку «${film.title}»", { editRating(film.id) })
+            } else CollectionRow(film, null, { open(film.id) }) {
+                SquareButton(R.drawable.bookmark_on, "Убрать «${film.title}» из списка", { unsave(film) },
+                    tint = Lime, container = LimeTint)
+            }
+            HorizontalDivider(Modifier.padding(top = 12.dp), color = LineColor)
+        }
+    }
+}
+
+@Composable
+private fun CollectionTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Text(label, modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) LimeTint else CardColor)
+        .selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp)
+        .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 8.dp),
+        color = if (selected) Lime else TextMuted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun CollectionRow(film: Film, rating: Int?, open: () -> Unit, action: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Poster(film, Modifier.size(64.dp, 80.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(film.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                if (rating != null) StarLine(rating)
+            }
+        }
+        action()
+    }
+}
+
+/** Compact row for one-column layouts at large font sizes. */
+@Composable
+internal fun MovieRow(film: Film, rating: Int?, saved: Boolean, open: () -> Unit) {
+    Surface(onClick = open, color = CardColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Poster(film, Modifier.size(64.dp, 80.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(film.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                if (rating != null) StarLine(rating)
+            }
+            if (saved) Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", tint = Lime)
+        }
+    }
+}

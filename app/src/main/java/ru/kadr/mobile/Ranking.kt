@@ -7,7 +7,11 @@ const val RANKING_VERSION = "kadr-rank-2"
 
 enum class Method(val label: String) { Hybrid("Гибрид"), Genre("Жанры"), Neighbors("Похожие фильмы"), Popularity("Популярность") }
 
-enum class Mode(val label: String) { Auto("Автоматический"), Economy("Экономный"), Full("Расширенный") }
+enum class Mode(val label: String, val description: String) {
+    Auto("Автоматически", "Приложение выбирает объём поиска."),
+    Economy("Экономный", "Рассматривать меньше вариантов."),
+    Full("Расширенный", "Рассматривать больше вариантов.")
+}
 
 class FilmIndex(val catalog: List<Film>, val neighbors: Map<Int, List<Neighbor>>, val popularity: Map<Int, Double>) {
     val byId = catalog.associateBy { it.id }
@@ -16,7 +20,13 @@ class FilmIndex(val catalog: List<Film>, val neighbors: Map<Int, List<Neighbor>>
     val byGenre = popular.flatMap { film -> genres.getValue(film.id).map { it to film.id } }.groupBy({ it.first }, { it.second })
 }
 
-data class Pick(val film: Film, val score: Double, val reason: String, val source: Int? = null)
+/**
+ * One recommended film. [source] is the rated film shown as the basis. [genre] is set only when the genre
+ * component contributed positively, [similarTo] only when the neighbour component did. [personal] is false
+ * when no rating influenced the score, so the pick is explained by popularity alone.
+ */
+data class Pick(val film: Film, val score: Double, val reason: String, val source: Int? = null,
+                val genre: String? = null, val similarTo: Int? = null, val personal: Boolean = false)
 data class Ranking(val picks: List<Pick>, val candidates: Int, val visits: Int, val edges: Int,
                    val history: Int, val limit: Int, val depth: Int, val elapsedNs: Long, val accumulatorBytes: Long)
 
@@ -134,7 +144,7 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
             id >= IMPORT_OFFSET -> "Фильм попал в подборку по оценкам зрителей MovieLens."
             else -> "Из стартовой подборки «Кадра»."
         }
-        Pick(film, score, reason, basis)
+        Pick(film, score, reason, basis, matching, source[pos].takeIf { it != 0 }, norm > 0 || support[pos] > 0)
     }
     return Ranking(picks, slots.size, visits, edges, history.size, cap, depth, System.nanoTime()-start, cap * 28L)
 }

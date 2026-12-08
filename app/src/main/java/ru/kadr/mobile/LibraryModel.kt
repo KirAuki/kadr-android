@@ -10,13 +10,26 @@ import java.util.concurrent.Executors
 
 private val legacyFilms = films.associateBy { it.id }
 
+/**
+ * Immutable snapshot of the catalogue and the local profile.
+ * [ratingOrder] and [savedOrder] list film IDs with the most recently changed first.
+ * [introDone] is true once the welcome screen was passed or the profile already holds data.
+ */
 data class Library(val index: FilmIndex, val saved: Set<Int>, val ratings: Map<Int,Int>,
-                   val personal: Boolean, val mode: Mode, val availableVersion: String) {
+                   val personal: Boolean, val mode: Mode, val availableVersion: String,
+                   val ratingOrder: List<Int> = emptyList(), val savedOrder: List<Int> = emptyList(),
+                   val savedAt: Map<Int, Long> = emptyMap(), val introDone: Boolean = true) {
     val catalogRatings = ratings.filterKeys(index.byId::containsKey)
     fun film(id: Int): Film? = index.byId[id] ?: legacyFilms[id]
 }
 
-class LibraryModel(app: Application, private val db: CatalogDatabase, private val prefs: android.content.SharedPreferences) : AndroidViewModel(app) {
+/** Home screen state: the last finished ranking stays visible while a newer one is computed. */
+data class Recommendations(val ranking: Ranking? = null, val computing: Boolean = true, val failed: Boolean = false)
+
+private data class RankingInput(val index: FilmIndex, val ratings: Map<Int, Int>, val personal: Boolean, val mode: Mode)
+
+class LibraryModel(app: Application, private val db: CatalogDatabase, private val prefs: android.content.SharedPreferences,
+                   private val clock: () -> Long = System::currentTimeMillis) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, CatalogDatabase.open(app), app.getSharedPreferences("collection", 0))
     private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val dao = db.catalog()
@@ -25,8 +38,39 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     val message = MutableStateFlow("")
     val importing = MutableStateFlow(false)
     private var currentIndex: FilmIndex? = null
+    private val retry = MutableStateFlow(0)
+    private val mutableRecommendations = MutableStateFlow(Recommendations())
+    val recommendations = mutableRecommendations.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+        viewModelScope.launch {
+            mutableLibrary.filterNotNull()
+                .map { RankingInput(it.index, it.catalogRatings, it.personal, it.mode) }
+                .distinctUntilChanged()
+                .combine(retry) { input, _ -> input }
+                // collectLatest cancels a running ranking as soon as the profile changes again.
+                .collectLatest { input -> recommend(input) }
+        }
+    }
+
+    private suspend fun recommend(input: RankingInput) {
+        mutableRecommendations.update { it.copy(computing = true, failed = false) }
+        try {
+            val ranking = withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                rank(input.index, input.ratings, input.personal, input.mode) { job.ensureActive() }
+            }
+            mutableRecommendations.value = Recommendations(ranking, computing = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            mutableRecommendations.update { it.copy(computing = false, failed = true) }
+        }
+    }
+
+    /** Recomputes the selection with the current profile, e.g. after a failure. */
+    fun refreshRecommendations() { retry.update { it + 1 } }
 
     private fun execute(action: () -> Unit) {
         viewModelScope.launch(worker) {
@@ -72,23 +116,43 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         }
         val index = checkNotNull(currentIndex)
         val profile = dao.profile().filter { it.id in index.byId || it.id in legacyFilms }
-        mutableLibrary.value = Library(index, profile.filter { it.saved }.map { it.id }.toSet(),
-            profile.filter { it.rating != 0 }.associate { it.id to it.rating },
+        val rated = profile.filter { it.rating != 0 }.sortedWith(compareByDescending<Personal> { it.ratedAt }.thenBy { it.id })
+        val saved = profile.filter { it.saved }.sortedWith(compareByDescending<Personal> { it.savedAt }.thenBy { it.id })
+        mutableLibrary.value = Library(index, saved.map { it.id }.toSet(), rated.associate { it.id to it.rating },
             settings["personal"] != "false", Mode.entries.find { it.name == settings["mode"] } ?: Mode.Auto,
-            settings.getValue("version"))
+            settings.getValue("version"), rated.map { it.id }, saved.map { it.id }, saved.associate { it.id to it.savedAt },
+            introDone = settings["intro"] != null || profile.isNotEmpty())
     }
 
-    private fun update(id: Int, change: (Personal) -> Personal) = execute {
-        if (mutableLibrary.value?.film(id) != null) {
-            val previous = dao.person(id) ?: Personal(id)
-            val next = change(previous)
-            dao.put(next)
-            if (previous.saved && !next.saved) cancelFilmReminder(getApplication(), id)
-            refresh()
-        }
+    private fun change(id: Int, edit: (Personal) -> Personal) {
+        if (mutableLibrary.value?.film(id) == null) return
+        val previous = dao.person(id) ?: Personal(id)
+        val next = edit(previous)
+        dao.put(next)
+        if (previous.saved && !next.saved) cancelFilmReminder(getApplication(), id)
+        refresh()
     }
-    fun rate(id: Int, score: Int) = update(id) { it.copy(rating = score.coerceIn(0,5)) }
-    fun toggle(id: Int) = update(id) { it.copy(saved = !it.saved) }
+
+    private fun rated(score: Int): (Personal) -> Personal = { row ->
+        val value = score.coerceIn(0, 5)
+        row.copy(rating = value, ratedAt = if (value == 0) 0 else clock())
+    }
+
+    /** Fire-and-forget rating; failures appear in [message]. */
+    fun rate(id: Int, score: Int) = execute { change(id, rated(score)) }
+
+    /** Rating for sheets that stay open on failure: throws instead of reporting through [message]. 0 removes it. */
+    suspend fun saveRating(id: Int, score: Int) = withContext(worker) { change(id, rated(score)) }
+
+    fun toggle(id: Int) = execute {
+        change(id) { if (it.saved) it.copy(saved = false, savedAt = 0) else it.copy(saved = true, savedAt = clock()) }
+    }
+
+    /** Puts a film back into the watchlist at its former position, used by «Отменить». */
+    fun restoreSaved(id: Int, savedAt: Long) = execute { change(id) { it.copy(saved = true, savedAt = savedAt) } }
+
+    fun finishIntro() = execute { dao.put(Setting("intro", "done")); refresh() }
+
     fun set(name: String, value: String) = execute { dao.put(Setting(name,value)); refresh() }
     fun reset() = execute {
         db.runInTransaction {

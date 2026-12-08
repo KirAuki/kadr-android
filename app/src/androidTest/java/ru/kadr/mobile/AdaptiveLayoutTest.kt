@@ -30,7 +30,7 @@ class AdaptiveLayoutTest {
                 check(activity.packageName.endsWith(".qa"))
                 activity.setContent {
                     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                        MaterialTheme {
+                        KadrTheme {
                             var showRating by remember { mutableStateOf(false) }
                             var rating by remember { mutableStateOf<Int?>(null) }
                             Box(Modifier.fillMaxSize()) {
@@ -38,10 +38,7 @@ class AdaptiveLayoutTest {
                                     FilmDetail(Modifier.fillMaxSize(), film, false, rating, {}, {}, { showRating = true }, null)
                                 }
                             }
-                            if (showRating) RatingSheet(film.title, rating, { showRating = false }) {
-                                rating = it
-                                showRating = false
-                            }
+                            if (showRating) RatingSheet(film, rating, { showRating = false }) { rating = it }
                         }
                     }
                 }
@@ -50,10 +47,10 @@ class AdaptiveLayoutTest {
             ui.onNodeWithText(film.title).performScrollTo().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertTrue(layouts.single().lineCount > 1)
             assertFalse(layouts.single().hasVisualOverflow)
-            ui.onNodeWithText("Оценить фильм").performScrollTo().performClick()
+            ui.onNodeWithText("☆ Оценить").performScrollTo().performClick()
             ui.onNodeWithContentDescription("Оценка 5 из 5").performScrollTo().performClick()
             ui.onNodeWithText("Сохранить оценку").performScrollTo().performClick()
-            ui.onNodeWithText("Ваша оценка: 5 из 5").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("★ Ваша оценка: 5").performScrollTo().assertIsDisplayed()
         }
     }
 }

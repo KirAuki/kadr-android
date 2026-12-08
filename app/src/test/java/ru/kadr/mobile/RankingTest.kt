@@ -36,6 +36,24 @@ class RankingTest {
         assertEquals((1 + 0.6) / 2, hybrid.last().score, 1e-12)
     }
 
+    @Test fun explanationListsOnlyContributingComponents() {
+        val catalog = listOf(Film(1, "Liked", 2000, "Drama", 0, ""), Film(2, "Close", 2000, "Comedy", 0, ""),
+            Film(3, "Same genre", 2000, "Drama", 0, ""), Film(4, "Other", 2000, "Horror", 0, ""))
+        val index = FilmIndex(catalog, mapOf(1 to listOf(Neighbor(1, 0, 2, 0.8))), (1..4).associateWith { 0.5 })
+        val picks = rank(index, mapOf(1 to 5), true, Mode.Auto).picks.associateBy { it.film.id }
+        assertEquals(1, picks.getValue(2).similarTo)
+        assertNull(picks.getValue(2).genre)
+        assertEquals("Drama", picks.getValue(3).genre)
+        assertNull(picks.getValue(3).similarTo)
+        val other = picks.getValue(4)
+        assertTrue(other.personal && other.genre == null && other.similarTo == null)
+        assertEquals("Подобран по вашим оценкам", shortReason(other))
+        assertEquals("Похож на «Liked»", shortReason(picks.getValue(2)) { index.byId[it]?.title })
+        val cold = rank(index, emptyMap(), true, Mode.Auto).picks
+        assertTrue(cold.none { it.personal || it.genre != null || it.similarTo != null })
+        assertEquals("Популярен в исходном наборе оценок", shortReason(cold.first()))
+    }
+
     @Test fun coldNeutralDisabledAndExhaustedProfiles() {
         val index = FilmIndex((1..12).map(::movie), emptyMap(), (1..12).associateWith { if (it >= 5) 0.8 else 0.4 })
         val neutral = mapOf(1 to 3, 99 to 5)

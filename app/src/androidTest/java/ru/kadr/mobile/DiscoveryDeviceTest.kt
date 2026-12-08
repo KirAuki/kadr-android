@@ -13,13 +13,15 @@ import org.junit.Test
 class DiscoveryDeviceTest {
     @get:Rule val ui = createEmptyComposeRule()
 
+    private val db get() = CatalogDatabase.open(InstrumentationRegistry.getInstrumentation().targetContext)
+
     @Before fun freshProfile() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         check(ctx.packageName.endsWith(".qa"))
-        val db = CatalogDatabase.open(ctx)
         db.runInTransaction {
             db.catalog().clearPersonal()
             db.catalog().put(Setting("welcome","false"))
+            db.catalog().put(Setting("intro","done"))
             db.catalog().put(Setting("personal","true"))
             db.catalog().put(Setting("mode",Mode.Auto.name))
         }
@@ -29,42 +31,66 @@ class DiscoveryDeviceTest {
         val vertical = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         ui.onNode(vertical).performScrollToNode(hasText(text))
     }
+    private fun await(text: String, timeout: Long = 20000) =
+        ui.waitUntil(timeout) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun tap(text: String) = ui.onNodeWithText(text).performClick()
+    private fun inSheet(text: String) = ui.onNode(hasText(text) and hasAnyAncestor(hasTestTag(SHEET_TAG)))
+
+    @Test fun welcomeIsShownOnceAndCanBeSkipped() {
+        db.catalog().clearSetting("intro")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("Подобрать фильмы")
+            tap("Пока посмотреть каталог")
+            await("Найдите свой фильм")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("Ваш вечер.")
+            ui.onNodeWithText("Подобрать фильмы").assertDoesNotExist()
+        }
+    }
 
     @Test fun firstRunRatingExplanationAndFilters() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            fun tap(text: String) = ui.onNodeWithText(text).performClick()
-            fun await(text: String) = ui.waitUntil(20000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
             await("Ваш вечер.")
+            await("ПОПУЛЯРНОЕ ДЛЯ НАЧАЛА")
             listScrollTo("Оценить знакомые фильмы")
             tap("Оценить знакомые фильмы")
-            tap("История игрушек")
-            ui.onNodeWithContentDescription("Оценка 5 из 5").performClick()
-            tap("Сохранить оценку")
-            await("Готово, показать подборку")
+            await("Что вы уже смотрели?")
+            ui.onNodeWithContentDescription("«История игрушек»: оценка 5 из 5").performClick()
+            await("Оценено: 1")
             tap("Готово, показать подборку")
-            listScrollTo("Почему этот фильм?")
-            await("История игрушек 2")
-            tap("Почему этот фильм?")
-            await("Открыть фильм-основание")
-            tap("Открыть фильм-основание")
-            await("Ваша оценка: 5 из 5")
+            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ")
+            await("История игрушек 2", 30000)
+            ui.onAllNodesWithText("Почему?").onFirst().performClick()
+            inSheet("Связь с любимыми фильмами").assertExists()
+            inSheet("Открыть фильм →").performScrollTo().performClick()
+            await("★ Ваша оценка: 5")
             ui.onNodeWithText("Посмотреть позже").performScrollTo().performClick()
-            ui.onNodeWithText("‹  Назад").performScrollTo().performClick()
+            await("✓ В списке")
+            ui.onNodeWithContentDescription("Назад").performClick()
             tap("Коллекция")
             await("История игрушек")
             scenario.recreate()
             await("История игрушек")
+            tap("Оценки · 1")
+            ui.onNodeWithContentDescription("Изменить оценку «История игрушек»").performClick()
+            inSheet("5 — очень понравилось").assertExists()
+            ui.onNode(hasContentDescription("Оценка 4 из 5") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performClick()
+            inSheet("Сохранить оценку").performScrollTo().performClick()
+            ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("Ваша оценка: 4 из 5").fetchSemanticsNodes().isNotEmpty() }
             tap("Каталог")
-            tap("Фильтры")
-            ui.onNodeWithText("Триллер").performScrollTo().performClick()
-            ui.onNodeWithText("Год от").performScrollTo().performTextInput("2024")
-            ui.onNodeWithText("Год до").performScrollTo().performTextInput("2020")
-            ui.onNodeWithText("Показать фильмы").assertIsNotEnabled()
-            ui.onNodeWithText("Год от").performScrollTo().performTextReplacement("1995")
-            ui.onNodeWithText("Год до").performScrollTo().performTextReplacement("1995")
-            ui.onNodeWithText("Показать фильмы").performScrollTo().performClick()
+            ui.onNodeWithContentDescription("Фильтры").performClick()
+            inSheet("Триллер").performScrollTo().performClick()
+            inSheet("От").performScrollTo().performTextInput("2024")
+            inSheet("До").performScrollTo().performTextInput("2020")
+            inSheet("Показать").performScrollTo().assertIsNotEnabled()
+            inSheet("Год «от» не может быть больше года «до».").assertExists()
+            inSheet("От").performScrollTo().performTextReplacement("1995")
+            inSheet("До").performScrollTo().performTextReplacement("1995")
+            inSheet("Показать").performScrollTo().performClick()
             await("Найдено: 43")
+            ui.onNodeWithContentDescription("Фильтры, активных: 2").assertExists()
             scenario.close()
             ActivityScenario.launch(MainActivity::class.java).use {
                 await("Ваш вечер.")
@@ -74,29 +100,47 @@ class DiscoveryDeviceTest {
         } finally { scenario.close() }
     }
 
+    @Test fun watchlistRemovalCanBeUndone() {
+        db.catalog().put(Personal(IMPORT_OFFSET + 1, saved = true, savedAt = 1))
+        db.catalog().put(Personal(IMPORT_OFFSET + 2, saved = true, savedAt = 2))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("Ваш вечер.")
+            tap("Коллекция")
+            await("Посмотреть · 2")
+            ui.onNodeWithContentDescription("Убрать «История игрушек» из списка").performClick()
+            await("Посмотреть · 1")
+            tap("Отменить")
+            await("Посмотреть · 2")
+            ui.onNodeWithContentDescription("Убрать «История игрушек» из списка").assertExists()
+        }
+    }
+
     @Test fun defaultCatalogAndBenchmark() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            ui.waitUntil(20000) { ui.onAllNodesWithText("Ваш вечер.").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText("Каталог").performClick()
-            ui.waitUntil(20000) { ui.onAllNodesWithText("Найдите свой фильм").fetchSemanticsNodes().isNotEmpty() }
+            await("Ваш вечер.")
+            tap("Каталог")
+            await("Найдите свой фильм")
             ui.onNodeWithText("Найдено: 3883").assertExists()
-            ui.onNodeWithText("Настройки").performClick()
+            tap("Настройки")
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Стенд исследования"))
-            ui.onNodeWithText("Стенд исследования").performClick()
-            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Запустить измерение"))
-            ui.onNodeWithText("Запустить измерение").performClick()
-            ui.waitUntil(20000) { ui.onAllNodesWithText("Экспорт CSV").fetchSemanticsNodes().isNotEmpty() }
+            tap("Стенд исследования")
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Запустить"))
+            tap("Запустить")
+            await("Завершён")
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Результаты →"))
+            tap("Результаты →")
+            await("Экспорт CSV")
             ui.onNodeWithText("Результаты").assertExists()
-            ui.onNodeWithText("Медиана:",substring = true).assertExists()
+            ui.onNodeWithText("мс, медиана из 5").assertExists()
         }
     }
 
     @Test fun searchRelatedFilmBackAndGenreBrowse() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            ui.waitUntil(30000) { ui.onAllNodesWithText("Ваш вечер.").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText("Каталог").performClick()
+            await("Ваш вечер.", 30000)
+            tap("Каталог")
             ui.onNodeWithText("Название фильма").performTextInput("Toy Story")
-            ui.onNodeWithText("История игрушек").performClick()
+            tap("История игрушек")
             ui.onNodeWithText("Джон Лассетер").performScrollTo().assertIsDisplayed()
             ui.onNodeWithText("Похожие фильмы").performScrollTo().assertIsDisplayed()
             // The tiles scroll horizontally. Reveal the last section in the vertical detail first.
@@ -107,31 +151,29 @@ class DiscoveryDeviceTest {
             ui.waitUntil(10000) { ui.onAllNodesWithText("Toy Story 2").fetchSemanticsNodes().isNotEmpty() }
             scenario.recreate()
             ui.waitUntil(10000) { ui.onAllNodesWithText("Toy Story 2").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText("‹  Назад").performScrollTo().performClick()
+            ui.onNodeWithContentDescription("Назад").performScrollTo().performClick()
             ui.onNodeWithText("Джон Лассетер").assertExists()
             ui.onNodeWithText("Анимация").performScrollTo().performClick()
-            ui.onNodeWithText("Фильтры · 1").assertExists()
+            ui.onNodeWithContentDescription("Фильтры, активных: 1").assertExists()
             ui.onNodeWithText("Найдите свой фильм").assertExists()
         }
     }
 
     @Test fun upgradingDemoDatabaseKeepsOldCollectionInMainCatalog() {
-        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        check(ctx.packageName.endsWith(".qa"))
-        val db = CatalogDatabase.open(ctx)
         db.runInTransaction {
             db.catalog().clearEdges()
             db.catalog().clearImported()
+            db.catalog().clearSetting("intro")
             db.catalog().put(Setting("active", "demo"))
             db.catalog().put(Setting("welcome", "true"))
             db.catalog().put(Personal(3, true, 5))
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            ui.waitUntil(45000) { ui.onAllNodesWithText("Побег из Шоушенка").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText("Коллекция").performClick()
-            ui.onNodeWithText("Глубина").performClick()
-            ui.onNodeWithText("Ваша оценка: 5 из 5").assertExists()
-            ui.onNodeWithText("В списке · убрать").assertExists()
+            await("Побег из Шоушенка", 45000)
+            tap("Коллекция")
+            tap("Глубина")
+            ui.onNodeWithText("★ Ваша оценка: 5").assertExists()
+            ui.onNodeWithText("✓ В списке").assertExists()
         }
     }
 }

@@ -2,13 +2,18 @@ package ru.kadr.mobile
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "movies")
 data class MovieRecord(@PrimaryKey val id: Int, val title: String, val year: Int, val genre: String, val popularity: Double)
 @Entity(tableName = "neighbors", primaryKeys = ["source", "position"])
 data class Neighbor(val source: Int, val position: Int, val target: Int, val similarity: Double)
+/** One row per film: the unique rating and watchlist entry of the single local profile. Times are epoch millis, 0 = unset. */
 @Entity(tableName = "personal")
-data class Personal(@PrimaryKey val id: Int, val saved: Boolean = false, val rating: Int = 0)
+data class Personal(@PrimaryKey val id: Int, val saved: Boolean = false, val rating: Int = 0,
+                    @ColumnInfo(defaultValue = "0") val ratedAt: Long = 0,
+                    @ColumnInfo(defaultValue = "0") val savedAt: Long = 0)
 @Entity(tableName = "settings")
 data class Setting(@PrimaryKey val name: String, val value: String)
 
@@ -28,15 +33,29 @@ interface CatalogDao {
     @Query("DELETE FROM movies WHERE id >= 1000000") fun clearImported()
     @Query("DELETE FROM neighbors") fun clearEdges()
     @Query("DELETE FROM personal") fun clearPersonal()
+    @Query("DELETE FROM settings WHERE name = :name") fun clearSetting(name: String)
 }
 
-@Database(entities = [MovieRecord::class, Neighbor::class, Personal::class, Setting::class], version = 1, exportSchema = false)
+/** Version 2 records when a rating or bookmark changed, so the collection lists the latest first. */
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE personal ADD COLUMN ratedAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE personal ADD COLUMN savedAt INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+@Database(entities = [MovieRecord::class, Neighbor::class, Personal::class, Setting::class], version = 2, exportSchema = false)
 abstract class CatalogDatabase : RoomDatabase() {
     abstract fun catalog(): CatalogDao
     companion object {
         @Volatile private var instance: CatalogDatabase? = null
+        internal fun builder(context: Context, name: String) =
+            Room.databaseBuilder(context.applicationContext, CatalogDatabase::class.java, name)
+                .createFromAsset("catalog.db")
+                .addMigrations(MIGRATION_1_2)
+
         fun open(context: Context): CatalogDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, CatalogDatabase::class.java, "kadr.db").build().also { instance = it }
+            instance ?: builder(context, "kadr.db").build().also { instance = it }
         }
     }
 }

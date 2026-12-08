@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,59 +26,61 @@ import java.util.Locale
 
 private val russian = Locale.forLanguageTag("ru")
 
+/**
+ * Screen 06. [reason] is set when the film is part of the current selection and shows the «Почему в подборке» block.
+ * A plot is shown only when the local data has one.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit,
-                        toggle: () -> Unit, rate: () -> Unit, why: (() -> Unit)?,
+                        toggle: () -> Unit, rate: () -> Unit, reason: String? = null, why: () -> Unit = {},
                         onGenre: ((String) -> Unit)? = null, related: @Composable () -> Unit = {}) {
-    val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Column(modifier.verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().heightIn(max = 350.dp).aspectRatio(1.7f)) {
+        Box(Modifier.fillMaxWidth().heightIn(max = 350.dp).aspectRatio(1.3f)) {
             Poster(film, Modifier.fillMaxSize(), large = true, description =
                 if (film.cover == 0) "Жанровая иллюстрация" else "Иллюстрация к фильму «${film.title}»")
             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.18f), 0.65f to Color.Transparent, 1f to colors.surface)))
-            FilledTonalButton(back, Modifier.align(Alignment.TopStart).padding(10.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xE622222B), contentColor = Color.White)) {
-                Text("‹  Назад")
+                0f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Transparent, 1f to Ink)))
+            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                SquareButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", back, container = Color(0xE51A1920))
+                BookmarkButton(saved, film.title, toggle)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
+        Column(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val info = listOfNotNull(film.year.takeIf { it > 0 }?.toString(),
-                    film.facts.minutes?.let { "$it мин" }).joinToString("  ·  ")
-                if (info.isNotBlank()) Text(info, color = colors.primary, style = type.labelLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(film.title, style = type.headlineLarge, fontWeight = FontWeight.Bold)
                 val otherTitle = displayCatalogTitle(film.catalogTitle)
                 if (otherTitle.isNotBlank() && !otherTitle.equals(film.title, ignoreCase = true))
-                    Text(otherTitle, style = type.bodyMedium, color = colors.onSurfaceVariant)
+                    Text(otherTitle, style = type.bodyMedium, color = TextMuted)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (film.year > 0) Pill(film.year.toString(), modifier = Modifier.align(Alignment.CenterVertically))
+                film.facts.minutes?.let { Pill("$it мин", modifier = Modifier.align(Alignment.CenterVertically)) }
                 film.genre.split(" · ").forEach { key ->
-                    if (onGenre == null) Text(genreLabel(key), color = colors.primary, style = type.labelLarge)
-                    else SuggestionChip(onClick = { onGenre(key) }, label = { Text(genreLabel(key)) })
+                    if (onGenre == null) Pill(genreLabel(key), Lavender, Modifier.align(Alignment.CenterVertically))
+                    else SuggestionChip(onClick = { onGenre(key) }, label = { Text(genreLabel(key), color = Lavender) },
+                        shape = RoundedCornerShape(50))
                 }
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = if (maxWidth < 320.dp * LocalDensity.current.fontScale) 1 else 2
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     maxItemsInEachRow = columns) {
-                    val actionPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    Button(toggle, Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
-                        contentPadding = actionPadding) {
-                        Icon(painterResource(if (saved) R.drawable.bookmark_on else R.drawable.bookmark), null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (saved) "В списке · убрать" else "Посмотреть позже")
-                    }
-                    OutlinedButton(rate, Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
-                        contentPadding = actionPadding) {
-                        Text(rating?.let { "Ваша оценка: $it из 5" } ?: "Оценить фильм")
-                    }
+                    PrimaryButton(rating?.let { "★ Ваша оценка: $it" } ?: "☆ Оценить", rate, Modifier.weight(1f))
+                    SecondaryButton(if (saved) "✓ В списке" else "Посмотреть позже", toggle, Modifier.weight(1f))
                 }
             }
             if (saved) FilmReminderButton(film)
+            if (reason != null) Panel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Lavender)
+                    Text("Почему в подборке", style = type.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Text(reason, style = type.bodyMedium, color = TextMuted)
+                TextButton(why, contentPadding = PaddingValues(0.dp)) { Text("Почему этот фильм? →") }
+            }
             if (film.summary.isNotBlank()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Сюжет", style = type.titleLarge, fontWeight = FontWeight.Bold)
@@ -85,18 +89,19 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
             }
             val facts = film.facts
             if (facts.directors.isNotEmpty() || facts.countries.isNotEmpty()) {
-                HorizontalDivider()
+                HorizontalDivider(color = LineColor)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (facts.directors.isNotEmpty()) FactLine(if (facts.directors.size == 1) "Режиссёр" else "Режиссёры", facts.directors)
                     if (facts.countries.isNotEmpty()) FactLine(if (facts.countries.size == 1) "Страна" else "Страны", facts.countries)
                 }
             }
             if (facts.voteCount > 0) AudienceRatings(facts)
-            if (why != null) OutlinedButton(why) { Text("Почему этот фильм?") }
             related()
         }
     }
 }
+
+
 
 @Composable
 private fun FactLine(label: String, values: List<String>) {

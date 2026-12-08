@@ -16,8 +16,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
     if (providers.gradleProperty("kadrIsolatedTest").isPresent) {
         buildTypes.getByName("debug") { applicationIdSuffix = ".qa" }
@@ -63,10 +63,23 @@ val prepareMovieLens by tasks.registering {
         project.exec { workingDir(rootProject.projectDir); commandLine("node", "research/prepare.mjs") }
     }
 }
+val seedDatabase = layout.buildDirectory.file("generated/movielens/seed/catalog.db")
+val generateCatalogDatabase by tasks.registering(Exec::class) {
+    dependsOn(prepareMovieLens)
+    val script = rootProject.file("research/seed-database.mjs")
+    val catalog = researchData.resolve("ml-1m.kadr.json")
+    inputs.files(script, catalog)
+    outputs.file(seedDatabase)
+    val output = seedDatabase.get().asFile
+    doFirst { output.parentFile.mkdirs() }
+    commandLine("node", script, catalog, output)
+}
+
 val bundledAssets = layout.buildDirectory.dir("generated/movielens/assets")
 val bundleMovieLens by tasks.registering(Sync::class) {
     dependsOn(prepareMovieLens)
     from(researchData) { include(catalogFiles) }
+    from(generateCatalogDatabase)
     into(bundledAssets)
 }
 android.sourceSets.getByName("main").assets.srcDir(bundledAssets)

@@ -1,0 +1,183 @@
+package ru.kadr.mobile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** Test tag of the content of every bottom sheet. */
+internal const val SHEET_TAG = "sheet"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KadrSheet(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CardColor, contentColor = TextMain) {
+        Column(Modifier.fillMaxWidth().testTag(SHEET_TAG).imePadding().verticalScroll(rememberScrollState())
+            .padding(start = ScreenPadding, end = ScreenPadding, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    }
+}
+
+/**
+ * Screen 07. Saving is guarded against repeated taps; a storage error keeps the sheet and the chosen score.
+ * [save] receives 1–5, or 0 to delete the rating.
+ */
+@Composable
+internal fun RatingSheet(film: Film, current: Int?, dismiss: () -> Unit, save: suspend (Int) -> Unit) {
+    var score by rememberSaveable(film.id) { mutableIntStateOf(current ?: 0) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun commit(value: Int) {
+        if (saving) return
+        saving = true; failed = false
+        scope.launch {
+            try { save(value); dismiss() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { failed = true }
+            finally { saving = false }
+        }
+    }
+    KadrSheet(dismiss) {
+        SheetHeader("Ваше впечатление", dismiss)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Poster(film, Modifier.size(64.dp, 80.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(film.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            }
+        }
+        StarPicker(score, { score = it }, Modifier.fillMaxWidth(), enabled = !saving)
+        Text(ratingLabels[score], Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            textAlign = TextAlign.Center, color = TextMuted)
+        if (failed) Text("Не удалось сохранить оценку. Выбор сохранён, попробуйте ещё раз.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        PrimaryButton(if (saving) "Сохраняем…" else "Сохранить оценку", { commit(score) }, Modifier.fillMaxWidth(),
+            enabled = score > 0 && !saving)
+        if (current != null) TextButton({ commit(0) }, Modifier.align(Alignment.CenterHorizontally), enabled = !saving) {
+            Text("Удалить оценку", color = Danger)
+        }
+        else Text("Оценивайте только просмотренные фильмы", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = TextMuted)
+    }
+}
+
+/**
+ * Screen 05. Genres combine with «ИЛИ», the year range and «Скрыть оценённые» with «И».
+ * Closing without «Показать» keeps the conditions applied before.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FiltersSheet(available: List<String>, filter: CatalogFilter, close: () -> Unit, apply: (CatalogFilter) -> Unit) {
+    var chosen by rememberSaveable { mutableStateOf(ArrayList(filter.genres)) }
+    var start by rememberSaveable { mutableStateOf(filter.from) }
+    var end by rememberSaveable { mutableStateOf(filter.to) }
+    var hidden by rememberSaveable { mutableStateOf(filter.hideRated) }
+    val draft = CatalogFilter(chosen, start, end, hidden)
+    val error = draft.yearError()
+    KadrSheet(close) {
+        SheetHeader("Фильтры", close)
+        Text("Жанры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            available.forEach { g ->
+                FilterChip(g in chosen, { chosen = ArrayList(if (g in chosen) chosen - g else chosen + g) },
+                    label = { Text(genreLabel(g)) }, shape = RoundedCornerShape(50))
+            }
+        }
+        Text("Год выпуска", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < 220.dp * LocalDensity.current.fontScale
+            // Row with weights fixes the width; OutlinedTextField would otherwise ask for 280 dp each and wrap.
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                YearField("От", start, error != null, Modifier.fillMaxWidth()) { start = it }
+                YearField("До", end, error != null, Modifier.fillMaxWidth()) { end = it }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                YearField("От", start, error != null, Modifier.weight(1f)) { start = it }
+                YearField("До", end, error != null, Modifier.weight(1f)) { end = it }
+            }
+        }
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Скрыть оценённые", Modifier.weight(1f))
+            Switch(hidden, { hidden = it })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondaryButton("Сбросить", { chosen = arrayListOf(); start = ""; end = ""; hidden = false }, Modifier.weight(1f))
+            PrimaryButton("Показать", { apply(draft) }, Modifier.weight(1f), enabled = error == null)
+        }
+    }
+}
+
+@Composable
+private fun YearField(label: String, value: String, isError: Boolean, modifier: Modifier, change: (String) -> Unit) {
+    OutlinedTextField(value, { change(it.filter(Char::isDigit).take(4)) }, modifier, singleLine = true, isError = isError,
+        label = { Text(label) }, placeholder = { Text("Любой") }, shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+}
+
+/**
+ * Screen 13. Shows only the components that took part in the calculation: the genre block when the genre
+ * contribution was positive, the neighbour block when a liked film supplied similarity, popularity otherwise.
+ */
+@Composable
+internal fun Explanation(pick: Pick, basis: Film?, basisRating: Int?, close: () -> Unit, open: (Int) -> Unit) {
+    KadrSheet(close) {
+        SheetHeader("Почему этот фильм?", close)
+        Text(pick.film.title, color = TextMuted, style = MaterialTheme.typography.bodyLarge)
+        val similar = pick.similarTo?.let { if (it == basis?.id) basis.title else null }
+        if (pick.genre != null) ExplanationStep(R.drawable.spark, "Близкие вам жанры",
+            "Вы высоко оценили фильмы в жанре «${genreLabel(pick.genre).lowercase()}». Этот фильм тоже к нему относится.")
+        if (pick.similarTo != null) ExplanationStep(R.drawable.nav_catalog, "Связь с любимыми фильмами",
+            if (similar != null) "Зрители MovieLens, которым понравился «$similar», часто высоко оценивали и этот фильм."
+            else "Зрители MovieLens, которым понравились ваши любимые фильмы, часто высоко оценивали и этот.")
+        if (pick.genre == null && pick.similarTo == null) {
+            if (pick.personal) ExplanationStep(R.drawable.spark, "Подобран по вашим оценкам",
+                "Место в подборке рассчитано по вашим оценкам и общим признакам фильма.")
+            else ExplanationStep(R.drawable.nav_home, "Популярен в исходном наборе оценок",
+                "Пока нет оценок, которые влияют на подборку, поэтому показываем фильмы, высоко оценённые зрителями MovieLens.")
+        }
+        if (basis != null) Panel {
+            Text("Основание", color = Lavender, fontWeight = FontWeight.Bold)
+            Text("«${basis.title}»" + (basisRating?.let { " · ваша оценка: $it" } ?: ""))
+            TextButton({ open(basis.id) }, contentPadding = PaddingValues(0.dp)) { Text("Открыть фильм →") }
+        }
+        Text("Объяснение показывает данные, участвовавшие в расчёте. Это не вероятность того, что фильм понравится.",
+            style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        PrimaryButton("Понятно", close, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ExplanationStep(icon: Int, title: String, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(RaisedColor), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Lavender)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+        }
+    }
+}

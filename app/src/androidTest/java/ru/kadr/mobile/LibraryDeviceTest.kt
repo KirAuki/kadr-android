@@ -20,6 +20,58 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class LibraryDeviceTest {
+    @Test fun bundledDatabaseMatchesImportedCatalog() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".qa"))
+        val name = "seed-test-" + java.util.UUID.randomUUID() + ".db"
+        val expected = app.assets.open("ml-1m.kadr.json").use(::readCatalog)
+        fun withDatabase(check: (CatalogDatabase) -> Unit) {
+            val database = CatalogDatabase.builder(app, name).build()
+            try { check(database) } finally { database.close() }
+        }
+        try {
+            withDatabase { database ->
+                val dao = database.catalog()
+                assertEquals(expected.version, dao.setting("version"))
+                assertEquals(expected.movies.sortedBy { it.id }, dao.movies())
+                assertEquals(expected.edges.sortedWith(compareBy(Neighbor::source, Neighbor::position)), dao.edges())
+                assertTrue(dao.profile().isEmpty())
+                dao.put(Personal(IMPORT_OFFSET + 1, saved = true, rating = 4))
+                dao.put(Setting("mode", "custom"))
+            }
+            withDatabase { reopened ->
+                assertEquals(Personal(IMPORT_OFFSET + 1, true, 4), reopened.catalog().person(IMPORT_OFFSET + 1))
+                assertEquals("custom", reopened.catalog().setting("mode"))
+            }
+        } finally {
+            app.deleteDatabase(name)
+        }
+    }
+
+    @Test fun versionOneDatabaseKeepsProfileAfterMigration() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".qa"))
+        val name = "migration-test-" + java.util.UUID.randomUUID() + ".db"
+        val file = app.getDatabasePath(name).apply { parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            old.execSQL("CREATE TABLE movies (id INTEGER NOT NULL PRIMARY KEY, title TEXT NOT NULL, year INTEGER NOT NULL, genre TEXT NOT NULL, popularity REAL NOT NULL)")
+            old.execSQL("CREATE TABLE neighbors (source INTEGER NOT NULL, position INTEGER NOT NULL, target INTEGER NOT NULL, similarity REAL NOT NULL, PRIMARY KEY (source, position))")
+            old.execSQL("CREATE TABLE personal (id INTEGER NOT NULL PRIMARY KEY, saved INTEGER NOT NULL, rating INTEGER NOT NULL)")
+            old.execSQL("CREATE TABLE settings (name TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
+            old.execSQL("INSERT INTO personal VALUES (${IMPORT_OFFSET + 1}, 1, 4)")
+            old.version = 1
+        }
+        val database = CatalogDatabase.builder(app, name).build()
+        try {
+            assertEquals(Personal(IMPORT_OFFSET + 1, saved = true, rating = 4), database.catalog().person(IMPORT_OFFSET + 1))
+            database.catalog().put(Personal(IMPORT_OFFSET + 2, rating = 5, ratedAt = 42))
+            assertEquals(42L, database.catalog().person(IMPORT_OFFSET + 2)?.ratedAt)
+        } finally {
+            database.close()
+            app.deleteDatabase(name)
+        }
+    }
+
     @Test fun migrateImportReopenAndReset() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         check(app.packageName.endsWith(".qa")) { "Use -PkadrIsolatedTest for device tests" }

@@ -24,21 +24,17 @@ import androidx.compose.ui.unit.dp
 
 internal class SettingsActions(
     val mode: (Mode) -> Unit, val storageInfo: () -> Unit, val reset: () -> Unit,
-    val research: () -> Unit, val personal: (Boolean) -> Unit, val import: () -> Unit,
+    val research: () -> Unit, val personal: (Boolean) -> Unit, val import: () -> Unit, val hidden: () -> Unit,
 )
 
 /** Screen 10. Research controls are visible only in the debug (research) build. */
 internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actions: SettingsActions) {
-    item { ScreenTitle("Настройки", "Подборка в вашем ритме.") }
+    item { ScreenTitle("Настройки") }
     item { SectionTitle("Режим подбора") }
     item {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Mode.entries.forEach { m -> ModeOption(m, lib.mode == m) { actions.mode(m) } }
         }
-    }
-    item {
-        Text("Режим влияет на следующий расчёт подборки. Экономный режим уменьшает объём вычислений; экономия заряда не измерялась.",
-            style = MaterialTheme.typography.bodySmall, color = TextMuted)
     }
     item { SectionTitle("Ваши данные") }
     item {
@@ -46,8 +42,10 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
             SettingsRow("Хранятся на устройстве", onClick = actions.storageInfo) {
                 Icon(Icons.Default.Info, "Подробнее о хранении", tint = TextMain)
             }
+            SettingsRow("Скрытые из подборки", value = lib.hiddenOrder.size.toString(), onClick = actions.hidden) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMain)
+            }
             SettingsRow("Каталог", value = "MovieLens 1M · " + plural(lib.index.catalog.size, "фильм", "фильма", "фильмов"))
-            SettingsRow("Версия каталога", value = lib.availableVersion)
             SettingsRow("Сбросить оценки и коллекцию", color = Danger, onClick = actions.reset) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Danger)
             }
@@ -57,6 +55,7 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
         item { SectionTitle("Исследовательская сборка") }
         item {
             Column {
+                SettingsRow("Версия каталога", value = lib.availableVersion)
                 SettingsRow("Стенд исследования", onClick = actions.research) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMain)
                 }
@@ -69,7 +68,7 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
         }
     }
     item {
-        Text("Кадр · версия ${BuildConfig.VERSION_NAME}\nДанные: MovieLens 1M (GroupLens), сведения о фильмах — Wikidata.",
+        Text("Кадр ${BuildConfig.VERSION_NAME} · MovieLens 1M · Wikidata (CC0) · Википедия (CC BY-SA 4.0)",
             style = MaterialTheme.typography.bodySmall, color = TextMuted)
     }
 }

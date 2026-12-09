@@ -9,3 +9,4 @@ local.properties
 research/local/
 /PROJECT_PLAN.md
 /project-plan/
+__pycache__/

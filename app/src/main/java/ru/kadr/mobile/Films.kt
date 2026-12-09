@@ -4,11 +4,26 @@ import androidx.annotation.DrawableRes
 
 data class Film(val id: Int, val title: String, val year: Int, val genre: String, @DrawableRes val cover: Int,
                 val summary: String, val catalogTitle: String = "", val facts: FilmFacts = FilmFacts()) {
-    val searchableTitle = listOf(title, catalogTitle, displayCatalogTitle(catalogTitle)).joinToString("\n").lowercase().replace('ё', 'е')
+    val searchableTitle = listOf(title, catalogTitle, displayCatalogTitle(catalogTitle)).joinToString("\n").normalizedSearch()
+    /** Names of directors, writers and cast, so a search for a person finds their films. */
+    val searchablePeople = facts.people.joinToString("\n") { it.name }.normalizedSearch()
 }
 
-data class FilmFacts(val directors: List<String> = emptyList(), val countries: List<String> = emptyList(),
-                     val minutes: Int? = null, val votes: List<Int> = emptyList()) {
+internal fun String.normalizedSearch() = lowercase().replace('ё', 'е')
+
+enum class Role(val label: String) { Director("Режиссёр"), Writer("Сценарист"), Actor("Актёр") }
+
+/** A person credited on a film. [id] is the Wikidata QID, stable across catalogue updates. */
+data class Credit(val id: String, val name: String, val role: Role) {
+    val roleLabel get() = role.label
+}
+
+/** [people] lists directors, writers and cast in credit order; [topics] are Wikidata subjects of the film. */
+data class FilmFacts(val countries: List<String> = emptyList(), val minutes: Int? = null, val votes: List<Int> = emptyList(),
+                     val people: List<Credit> = emptyList(), val topics: List<String> = emptyList()) {
+    val directors get() = people.filter { it.role == Role.Director }
+    val writers get() = people.filter { it.role == Role.Writer }
+    val cast get() = people.filter { it.role == Role.Actor }
     val voteCount = votes.sum()
     val average = if (voteCount > 0) votes.withIndex().sumOf { (index, count) -> (index + 1) * count }.toDouble() / voteCount else null
 }

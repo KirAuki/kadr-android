@@ -130,7 +130,10 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
     var ratingFor by rememberSaveable { mutableIntStateOf(0) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var storageInfo by rememberSaveable { mutableStateOf(false) }
-    var showRated by rememberSaveable { mutableStateOf(false) }
+    var collectionTab by rememberSaveable { mutableStateOf(CollectionTab.Saved) }
+    var allPicks by rememberSaveable { mutableStateOf(false) }
+    var personFor by rememberSaveable { mutableStateOf("") }
+    var hiddenList by rememberSaveable { mutableStateOf(false) }
     val detailState = rememberSaveableStateHolder()
     val listState = rememberSaveableStateHolder()
 
@@ -147,9 +150,19 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         query = ""
         filter = CatalogFilter(listOf(key), years?.first?.toString().orEmpty(), years?.last?.toString().orEmpty())
         listState.removeState(Section.Catalog.name)
+        allPicks = false
+        personFor = ""
         section = Section.Catalog
     }
-    fun showCollection(rated: Boolean) { showRated = rated; section = Section.Collection }
+    fun showCollection(tab: CollectionTab) { collectionTab = tab; allPicks = false; section = Section.Collection }
+    fun hide(item: Film) {
+        model.hide(item.id)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar("«${item.title}» скрыт из подборки", "Отменить", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) model.unhide(item.id)
+        }
+    }
     fun unsave(item: Film) {
         val savedAt = lib.savedAt[item.id] ?: 0L
         model.toggle(item.id)
@@ -183,7 +196,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         return
     }
 
-    val anySheet = ratingFor != 0 || filtering || explanation != 0 || confirming || storageInfo
+    val anySheet = ratingFor != 0 || filtering || explanation != 0 || confirming || storageInfo || personFor.isNotEmpty() || hiddenList
     BackHandler(enabled = !anySheet && (film != null || section != Section.Home)) {
         if (film != null) leaveFilm() else section = Section.Home
     }
@@ -191,19 +204,28 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
     fun pickOf(id: Int) = ranking?.picks?.find { it.film.id == id }
     fun reasonOf(pick: Pick) = shortReason(pick) { lib.film(it)?.title }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = { if (film == null) SectionBar(section) { section = it } }) { padding ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = { if (film == null) SectionBar(section) { allPicks = false; section = it } }) { padding ->
         if (film != null) {
             detailState.SaveableStateProvider(film.id) {
                 val related = remember(lib.index, film.id) { lib.index.related(film) }
+                val alike = remember(lib.index, film.id) { lib.index.alike(film) }
+                val plot by produceState<Plot?>(null, film.id) { value = model.plot(film.id) }
                 val pick = pickOf(film.id)
                 FilmDetail(Modifier.fillMaxSize().padding(padding), film, film.id in lib.saved, lib.ratings[film.id],
                     ::leaveFilm, { model.toggle(film.id) }, { ratingFor = film.id },
                     pick?.let(::reasonOf), { explanation = film.id },
-                    if (film.id in lib.index.byId) ({ key -> openGenre(key, null) }) else null) {
+                    if (film.id in lib.index.byId) ({ key -> openGenre(key, null) }) else null,
+                    plot, lib.favoriteIds, { personFor = it.id }) {
+                    if (alike.isNotEmpty()) FilmShelf("Похожие по сюжету и людям", alike, lib.saved, lib.ratings, ::openFilm)
                     if (related.isNotEmpty()) FilmShelf(
-                        if (lib.index.neighbors[film.id].isNullOrEmpty()) "В тех же жанрах" else "Похожие фильмы",
+                        if (lib.index.neighbors[film.id].isNullOrEmpty()) "В тех же жанрах" else "Похожие по оценкам зрителей",
                         related, lib.saved, lib.ratings, ::openFilm)
                 }
+            }
+        } else if (allPicks) {
+            AllPicksScreen(Modifier.fillMaxSize().padding(padding), lib, recommendations,
+                PickActions(::openFilm, model::toggle, { explanation = it }, ::hide, model::showMore, model::refreshRecommendations)) {
+                allPicks = false
             }
         } else listState.SaveableStateProvider(section.name) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding).padding(horizontal = ScreenPadding)) {
@@ -217,17 +239,19 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                     when (section) {
                         Section.Home -> homeItems(lib, recommendations, HomeActions(
                             open = ::openFilm, toggle = model::toggle, why = { explanation = it },
-                            rateFirst = { onboarding = true }, showRatings = { showCollection(true) },
+                            rateFirst = { onboarding = true }, showRatings = { showCollection(CollectionTab.Rated) },
                             catalog = { section = Section.Catalog }, retry = model::refreshRecommendations,
-                            shelf = { openGenre(it.genre, it.years) }))
+                            shelf = { openGenre(it.genre, it.years) }, allPicks = { allPicks = true }, hide = ::hide,
+                            favorites = { showCollection(CollectionTab.People) }))
                         Section.Catalog -> catalogItems(lib, query, { query = it }, filter, { filter = it }, available, results,
                             columns, { filtering = true }, ::openFilm)
-                        Section.Collection -> collectionItems(lib, showRated, { showRated = it }, ::openFilm, ::unsave,
-                            { ratingFor = it }, { section = Section.Catalog }, { onboarding = true })
+                        Section.Collection -> collectionItems(lib, collectionTab, { collectionTab = it }, ::openFilm, ::unsave,
+                            { ratingFor = it }, { section = Section.Catalog }, { onboarding = true },
+                            { personFor = it }, { model.toggleFavorite(Credit(it.id, it.name, ru.kadr.mobile.Role.Actor)) })
                         Section.Settings -> settingsItems(lib, importing, SettingsActions(
                             mode = { model.set("mode", it.name) }, storageInfo = { storageInfo = true }, reset = { confirming = true },
                             research = { research = true }, personal = { model.set("personal", it.toString()) },
-                            import = { importer.launch(arrayOf("*/*")) }))
+                            import = { importer.launch(arrayOf("*/*")) }, hidden = { hiddenList = true }))
                     }
                 }
             }
@@ -242,6 +266,14 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         val basis = pick.source?.let(lib::film)
         Explanation(pick, basis, basis?.let { lib.ratings[it.id] }, { explanation = 0 }) { id -> explanation = 0; openFilm(id) }
     }
+    if (personFor.isNotEmpty()) {
+        val person = remember(lib.index, personFor) {
+            lib.index.credit(personFor) ?: lib.favorites.find { it.id == personFor }?.let { Credit(it.id, it.name, ru.kadr.mobile.Role.Actor) }
+        }
+        if (person == null) SideEffect { personFor = "" }
+        else PersonSheet(person, lib, { model.toggleFavorite(person) }, { id -> personFor = ""; openFilm(id) }) { personFor = "" }
+    }
+    if (hiddenList) HiddenSheet(lib, model::unhide) { hiddenList = false }
     lib.film(ratingFor)?.let { target ->
         RatingSheet(target, lib.ratings[target.id], { ratingFor = 0 }) { model.saveRating(target.id, it) }
     }

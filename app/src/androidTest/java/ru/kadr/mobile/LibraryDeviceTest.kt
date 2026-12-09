@@ -66,6 +66,11 @@ class LibraryDeviceTest {
             assertEquals(Personal(IMPORT_OFFSET + 1, saved = true, rating = 4), database.catalog().person(IMPORT_OFFSET + 1))
             database.catalog().put(Personal(IMPORT_OFFSET + 2, rating = 5, ratedAt = 42))
             assertEquals(42L, database.catalog().person(IMPORT_OFFSET + 2)?.ratedAt)
+            // Version 3: «Не интересно» marks and favourite people.
+            database.catalog().put(Personal(IMPORT_OFFSET + 3, hidden = true, hiddenAt = 7))
+            assertEquals(7L, database.catalog().person(IMPORT_OFFSET + 3)?.hiddenAt)
+            database.catalog().put(FavoritePerson("Q1", "Имя", 9))
+            assertEquals(listOf(FavoritePerson("Q1", "Имя", 9)), database.catalog().favorites())
         } finally {
             database.close()
             app.deleteDatabase(name)
@@ -98,7 +103,7 @@ class LibraryDeviceTest {
             assertEquals("История игрушек", toy.title)
             assertEquals("Toy Story", toy.catalogTitle)
             assertEquals(listOf(13, 49, 271, 679, 654), toy.facts.votes)
-            assertTrue("Джон Лассетер" in toy.facts.directors)
+            assertTrue("Джон Лассетер" in toy.facts.directors.map { it.name })
             assertEquals("История игрушек 2", seeded.index.related(toy).first().title)
 
             model.toggle(id); model.rate(id,4)

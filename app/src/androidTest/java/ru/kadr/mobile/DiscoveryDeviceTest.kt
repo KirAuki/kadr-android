@@ -27,10 +27,6 @@ class DiscoveryDeviceTest {
         }
     }
 
-    private fun listScrollTo(text: String) {
-        val vertical = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        ui.onNode(vertical).performScrollToNode(hasText(text))
-    }
     private fun await(text: String, timeout: Long = 20000) =
         ui.waitUntil(timeout) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = ui.onNodeWithText(text).performClick()
@@ -54,8 +50,7 @@ class DiscoveryDeviceTest {
         try {
             await("Ваш вечер.")
             await("ПОПУЛЯРНОЕ ДЛЯ НАЧАЛА")
-            listScrollTo("Оценить знакомые фильмы")
-            tap("Оценить знакомые фильмы")
+            tap("Оценить фильмы")
             await("Что вы уже смотрели?")
             ui.onNodeWithContentDescription("«История игрушек»: оценка 5 из 5").performClick()
             await("Оценено: 1")
@@ -142,12 +137,13 @@ class DiscoveryDeviceTest {
             ui.onNodeWithText("Название фильма").performTextInput("Toy Story")
             tap("История игрушек")
             ui.onNodeWithText("Джон Лассетер").performScrollTo().assertIsDisplayed()
-            ui.onNodeWithText("Похожие фильмы").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Похожие по оценкам зрителей").performScrollTo().assertIsDisplayed()
             // The tiles scroll horizontally. Reveal the last section in the vertical detail first.
             val detail = ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             val range = detail.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
             detail.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, range.maxValue() - range.value()) }
-            ui.onNodeWithText("История игрушек 2").assertIsDisplayed().performClick()
+            // The sequel may sit in both shelves; the co-rating shelf is the last one.
+            ui.onAllNodesWithText("История игрушек 2").onLast().assertIsDisplayed().performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithText("Toy Story 2").fetchSemanticsNodes().isNotEmpty() }
             scenario.recreate()
             ui.waitUntil(10000) { ui.onAllNodesWithText("Toy Story 2").fetchSemanticsNodes().isNotEmpty() }

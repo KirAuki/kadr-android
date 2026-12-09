@@ -23,17 +23,20 @@ class RankingTest {
             Neighbor(1, 0, 3, 0.9), Neighbor(1, 1, 2, 0.1)
         )), (1..4).associateWith { 0.6 })
         fun picks(rating: Int, method: Method) = rank(index, mapOf(1 to rating), true, Mode.Auto, method).picks
+        // kadr-rank-3: Σ(rating − 3)·similarity, divided by the largest positive sum in the pool.
         val liked = picks(5, Method.Neighbors)
         assertEquals(listOf(3, 2, 4), liked.map { it.film.id })
-        assertEquals((0.6 + 0.9) / 1.9, liked.first().score, 1e-12)
+        assertEquals(1.0, liked.first().score, 1e-12)
+        assertEquals(0.2 / 1.8, liked[1].score, 1e-12)
         assertEquals(1, liked.first().source)
         val disliked = picks(1, Method.Neighbors)
         assertEquals(listOf(4, 2, 3), disliked.map { it.film.id })
-        assertEquals((0.6 + 0.9 / 5) / 1.9, disliked.last().score, 1e-12)
+        assertEquals(-1.8, disliked.last().score, 1e-12)
         assertTrue(disliked.all { it.source == null })
+        // Every film is a drama, so the genre component is 1 for all of them.
         val hybrid = picks(5, Method.Hybrid)
-        assertEquals((1 + liked.first().score) / 2, hybrid.first().score, 1e-12)
-        assertEquals((1 + 0.6) / 2, hybrid.last().score, 1e-12)
+        assertEquals((GENRE_WEIGHT + NEIGHBOR_WEIGHT) / (GENRE_WEIGHT + NEIGHBOR_WEIGHT), hybrid.first().score, 1e-12)
+        assertEquals(GENRE_WEIGHT / (GENRE_WEIGHT + NEIGHBOR_WEIGHT), hybrid.last().score, 1e-12)
     }
 
     @Test fun explanationListsOnlyContributingComponents() {
@@ -51,7 +54,7 @@ class RankingTest {
         assertEquals("Похож на «Liked»", shortReason(picks.getValue(2)) { index.byId[it]?.title })
         val cold = rank(index, emptyMap(), true, Mode.Auto).picks
         assertTrue(cold.none { it.personal || it.genre != null || it.similarTo != null })
-        assertEquals("Популярен в исходном наборе оценок", shortReason(cold.first()))
+        assertEquals("Нравится многим зрителям", shortReason(cold.first()))
     }
 
     @Test fun coldNeutralDisabledAndExhaustedProfiles() {
@@ -84,12 +87,61 @@ class RankingTest {
         assertEquals(result.picks, rank(index, sources.reversed().associateWith { 5 }, true, Mode.Economy, Method.Neighbors).picks)
     }
 
+    @Test fun pagesExtendTheSameOrderUntilThePoolIsExhausted() {
+        val index = FilmIndex((1..40).map(::movie), mapOf(1 to (2..40).mapIndexed { p, t -> Neighbor(1, p, t, 1.0 / t) }),
+            (1..40).associateWith { 0.5 })
+        val first = rank(index, mapOf(1 to 5), true, Mode.Economy)
+        val two = rank(index, mapOf(1 to 5), true, Mode.Economy, count = 2 * PAGE_SIZE)
+        assertEquals(first.picks, two.picks.take(PAGE_SIZE))
+        assertEquals(2 * PAGE_SIZE, two.picks.size)
+        assertFalse(two.exhausted)
+        val all = rank(index, mapOf(1 to 5), true, Mode.Economy, count = 10 * PAGE_SIZE)
+        assertEquals(39, all.picks.size)
+        assertTrue(all.exhausted)
+    }
+
+    @Test fun contentEdgesExplainAndRankOnTheirOwn() {
+        val catalog = listOf(Film(1, "Liked", 2000, "Drama", 0, ""), Film(2, "Same plot", 2000, "Comedy", 0, ""),
+            Film(3, "Other", 2000, "Comedy", 0, ""))
+        val index = FilmIndex(catalog, emptyMap(), (1..3).associateWith { 0.5 }, mapOf(1 to listOf(Neighbor(1, 0, 2, 0.7))))
+        val picks = rank(index, mapOf(1 to 5), true, Mode.Auto, Method.Content).picks
+        assertEquals(listOf(2, 3), picks.map { it.film.id })
+        assertEquals(1, picks.first().alike)
+        assertNull(picks.first().similarTo)
+        assertEquals("Сюжет и люди как в «Liked»", shortReason(picks.first()) { index.byId[it]?.title })
+        assertTrue(rank(index, mapOf(1 to 5), true, Mode.Auto, Method.Neighbors).picks.none { it.alike != null })
+    }
+
+    @Test fun favouritePeopleLiftTheirFilmsOnlyInTheHybrid() {
+        val star = Credit("Q1", "Star", Role.Actor)
+        val catalog = (1..12).map { Film(it, "Film $it", 2000, "Drama", 0, "",
+            facts = FilmFacts(people = if (it == 12) listOf(star) else emptyList())) }
+        val index = FilmIndex(catalog, emptyMap(), (1..12).associateWith { 1.0 - it / 100.0 })
+        val plain = rank(index, emptyMap(), true, Mode.Auto)
+        assertFalse(plain.picks.any { it.film.id == 12 })
+        val lifted = rank(index, emptyMap(), true, Mode.Auto, favorites = setOf("Q1"))
+        assertEquals(12, lifted.picks.first().film.id)
+        assertEquals(star, lifted.picks.first().person)
+        assertEquals("Актёр: Star ♥", shortReason(lifted.picks.first()))
+        assertEquals(plain.picks, rank(index, emptyMap(), true, Mode.Auto, Method.Genre, favorites = setOf("Q1")).picks)
+    }
+
+    @Test fun notInterestedCountsAsAMildDislikeAndLeavesTheSelection() {
+        val index = FilmIndex((1..5).map(::movie), emptyMap(), (1..5).associateWith { 0.5 })
+        val lib = Library(index, emptySet(), mapOf(1 to 5), true, Mode.Auto, "v", hiddenOrder = listOf(2, 1, 99))
+        assertEquals(mapOf(1 to 5, 2 to 2), lib.rankingHistory)
+        assertTrue(rank(index, lib.rankingHistory, true, Mode.Auto).picks.none { it.film.id == 2 })
+    }
+
     @Test fun realPackageMatchesIndependentPythonReference() {
         val local = listOf(File("../research/local"),File("research/local")).firstOrNull { File(it,"parity.json").isFile }
         assumeTrue("Run research/prepare.mjs and research/evaluate.py first",local != null)
         val pack = File(local,"ml-1m.kadr.json").inputStream().use(::readCatalog)
+        val known = pack.movies.mapTo(HashSet()) { it.id }
+        val similar = listOf(File("src/main/assets/film-similar.json"), File("app/src/main/assets/film-similar.json"))
+            .firstOrNull { it.isFile }?.inputStream()?.use { parseSimilar(it, known) }.orEmpty()
         val index = FilmIndex(pack.movies.map { Film(it.id,it.title,it.year,it.genre,0,"") },
-            pack.edges.groupBy { it.source },pack.movies.associate { it.id to it.popularity })
+            pack.edges.groupBy { it.source },pack.movies.associate { it.id to it.popularity }, similar)
         val cases = JSONArray(File(local,"parity.json").readText())
         assertTrue(cases.length() >= 2)
         for (i in 0 until cases.length()) {

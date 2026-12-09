@@ -102,7 +102,7 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
             contentPadding = PaddingValues(ScreenPadding, 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) { BackHeader("Знакомство · 1 шаг", back) }
-            item(span = { GridItemSpan(maxLineSpan) }) { ScreenTitle("Что вы уже смотрели?", "Оцените знакомые фильмы. Можно начать с нескольких.") }
+            item(span = { GridItemSpan(maxLineSpan) }) { ScreenTitle("Что вы уже смотрели?", "Хватит нескольких оценок.") }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Pill("Оценено: " + lib.catalogRatings.size, Lavender)
@@ -138,9 +138,8 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
 private fun StarterCard(film: Film, score: Int, rate: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Poster(film, Modifier.fillMaxWidth().aspectRatio(0.82f))
-        Text(film.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        TileTitle(film.title)
+        TileMeta(film)
         StarPicker(score, rate, Modifier.fillMaxWidth(), starSize = 24, describe = { "«${film.title}»: оценка $it из 5" })
     }
 }

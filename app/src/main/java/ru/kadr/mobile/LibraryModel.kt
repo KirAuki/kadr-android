@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.Executors
 
 private val legacyFilms = films.associateBy { it.id }
@@ -18,15 +20,24 @@ private val legacyFilms = films.associateBy { it.id }
 data class Library(val index: FilmIndex, val saved: Set<Int>, val ratings: Map<Int,Int>,
                    val personal: Boolean, val mode: Mode, val availableVersion: String,
                    val ratingOrder: List<Int> = emptyList(), val savedOrder: List<Int> = emptyList(),
-                   val savedAt: Map<Int, Long> = emptyMap(), val introDone: Boolean = true) {
+                   val savedAt: Map<Int, Long> = emptyMap(), val introDone: Boolean = true,
+                   val hiddenOrder: List<Int> = emptyList(), val favorites: List<FavoritePerson> = emptyList()) {
     val catalogRatings = ratings.filterKeys(index.byId::containsKey)
+    val hidden = hiddenOrder.toSet()
+    val favoriteIds = favorites.mapTo(HashSet()) { it.id }
+    /**
+     * Input of the ranking: ratings, plus «Не интересно» marks of unrated films counted as a rating of 2,
+     * a mild negative signal that also keeps the film out of the selection.
+     */
+    val rankingHistory: Map<Int, Int> = catalogRatings + hiddenOrder.filter { it in index.byId && it !in ratings }.associateWith { 2 }
     fun film(id: Int): Film? = index.byId[id] ?: legacyFilms[id]
 }
 
 /** Home screen state: the last finished ranking stays visible while a newer one is computed. */
 data class Recommendations(val ranking: Ranking? = null, val computing: Boolean = true, val failed: Boolean = false)
 
-private data class RankingInput(val index: FilmIndex, val ratings: Map<Int, Int>, val personal: Boolean, val mode: Mode)
+private data class RankingInput(val index: FilmIndex, val ratings: Map<Int, Int>, val personal: Boolean, val mode: Mode,
+                                val favorites: Set<String>)
 
 class LibraryModel(app: Application, private val db: CatalogDatabase, private val prefs: android.content.SharedPreferences,
                    private val clock: () -> Long = System::currentTimeMillis) : AndroidViewModel(app) {
@@ -39,6 +50,8 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     val importing = MutableStateFlow(false)
     private var currentIndex: FilmIndex? = null
     private val retry = MutableStateFlow(0)
+    /** Pages of the selection requested by the list; profile changes keep the depth so the list does not jump. */
+    private val pages = MutableStateFlow(1)
     private val mutableRecommendations = MutableStateFlow(Recommendations())
     val recommendations = mutableRecommendations.asStateFlow()
 
@@ -46,20 +59,23 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         load()
         viewModelScope.launch {
             mutableLibrary.filterNotNull()
-                .map { RankingInput(it.index, it.catalogRatings, it.personal, it.mode) }
+                .map { RankingInput(it.index, it.rankingHistory, it.personal, it.mode, it.favoriteIds) }
                 .distinctUntilChanged()
                 .combine(retry) { input, _ -> input }
+                .combine(pages) { input, count -> input to count }
                 // collectLatest cancels a running ranking as soon as the profile changes again.
-                .collectLatest { input -> recommend(input) }
+                .collectLatest { (input, count) -> recommend(input, count * PAGE_SIZE) }
         }
     }
 
-    private suspend fun recommend(input: RankingInput) {
+    private suspend fun recommend(input: RankingInput, count: Int) {
         mutableRecommendations.update { it.copy(computing = true, failed = false) }
         try {
             val ranking = withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                rank(input.index, input.ratings, input.personal, input.mode) { job.ensureActive() }
+                rank(input.index, input.ratings, input.personal, input.mode, count = count, favorites = input.favorites) {
+                    job.ensureActive()
+                }
             }
             mutableRecommendations.value = Recommendations(ranking, computing = false)
         } catch (e: CancellationException) {
@@ -71,6 +87,26 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
 
     /** Recomputes the selection with the current profile, e.g. after a failure. */
     fun refreshRecommendations() { retry.update { it + 1 } }
+
+    /** Asks for one more page unless a calculation is running or the pool is exhausted. */
+    fun showMore() {
+        val state = recommendations.value
+        val ranking = state.ranking ?: return
+        if (state.computing || ranking.exhausted || ranking.requested < pages.value * PAGE_SIZE) return
+        pages.update { it + 1 }
+    }
+
+    private val plots = object : LinkedHashMap<Int, Plot?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Plot?>) = size > 32
+    }
+
+    /** Plot of a film from the offline Wikipedia snapshot, or null when there is none. */
+    suspend fun plot(id: Int): Plot? {
+        synchronized(plots) { if (plots.containsKey(id)) return plots[id] }
+        val plot = withContext(Dispatchers.IO) { readPlot(getApplication<Application>().assets, id) }
+        synchronized(plots) { plots[id] = plot }
+        return plot
+    }
 
     private fun execute(action: () -> Unit) {
         viewModelScope.launch(worker) {
@@ -109,19 +145,24 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     private fun refresh(rebuild: Boolean = false) {
         val settings = dao.settings().associate { it.name to it.value }
         if (rebuild || currentIndex == null) {
+            val assets = getApplication<Application>().assets
             val rows = dao.movies()
-            val catalog = catalogFilms(rows, settings.getValue("version"), getApplication<Application>().assets)
-            currentIndex = FilmIndex(catalog, dao.edges().groupBy { it.source },
-                rows.associate { it.id to it.popularity })
+            // The two asset parses and the Room edge query are independent: overlapping them saves ~100 ms at start-up.
+            val films = CompletableFuture.supplyAsync { catalogFilms(rows, settings.getValue("version"), assets) }
+            val similar = CompletableFuture.supplyAsync { catalogSimilar(assets, rows.mapTo(HashSet()) { it.id }) }
+            val edges = dao.edges().groupBy { it.source }
+            currentIndex = FilmIndex(films.result(), edges, rows.associate { it.id to it.popularity }, similar.result())
         }
         val index = checkNotNull(currentIndex)
         val profile = dao.profile().filter { it.id in index.byId || it.id in legacyFilms }
         val rated = profile.filter { it.rating != 0 }.sortedWith(compareByDescending<Personal> { it.ratedAt }.thenBy { it.id })
         val saved = profile.filter { it.saved }.sortedWith(compareByDescending<Personal> { it.savedAt }.thenBy { it.id })
+        val hidden = profile.filter { it.hidden }.sortedWith(compareByDescending<Personal> { it.hiddenAt }.thenBy { it.id })
         mutableLibrary.value = Library(index, saved.map { it.id }.toSet(), rated.associate { it.id to it.rating },
             settings["personal"] != "false", Mode.entries.find { it.name == settings["mode"] } ?: Mode.Auto,
             settings.getValue("version"), rated.map { it.id }, saved.map { it.id }, saved.associate { it.id to it.savedAt },
-            introDone = settings["intro"] != null || profile.isNotEmpty())
+            introDone = settings["intro"] != null || profile.isNotEmpty(),
+            hiddenOrder = hidden.map { it.id }, favorites = dao.favorites())
     }
 
     private fun change(id: Int, edit: (Personal) -> Personal) {
@@ -148,6 +189,17 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         change(id) { if (it.saved) it.copy(saved = false, savedAt = 0) else it.copy(saved = true, savedAt = clock()) }
     }
 
+    /** «Не интересно»: the film leaves the selection; [hiddenAt] restores an earlier mark on «Отменить». */
+    fun hide(id: Int, hiddenAt: Long = clock()) = execute { change(id) { it.copy(hidden = true, hiddenAt = hiddenAt) } }
+
+    fun unhide(id: Int) = execute { change(id) { it.copy(hidden = false, hiddenAt = 0) } }
+
+    fun toggleFavorite(person: Credit) = execute {
+        if (dao.favorites().any { it.id == person.id }) dao.removeFavorite(person.id)
+        else dao.put(FavoritePerson(person.id, person.name, clock()))
+        refresh()
+    }
+
     /** Puts a film back into the watchlist at its former position, used by «Отменить». */
     fun restoreSaved(id: Int, savedAt: Long) = execute { change(id) { it.copy(saved = true, savedAt = savedAt) } }
 
@@ -157,10 +209,12 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     fun reset() = execute {
         db.runInTransaction {
             dao.clearPersonal()
+            dao.clearFavorites()
             dao.put(Setting("personal","true"))
             dao.put(Setting("mode",Mode.Auto.name))
         }
         clearFilmReminders(getApplication())
+        pages.value = 1
         refresh()
     }
     fun import(uri: Uri) {
@@ -179,3 +233,6 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     }
     override fun onCleared() { worker.close(); super.onCleared() }
 }
+
+/** Waits for the value and rethrows the original failure, so the error message shown to the user stays readable. */
+private fun <T> CompletableFuture<T>.result(): T = try { join() } catch (e: CompletionException) { throw e.cause ?: e }

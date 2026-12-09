@@ -2,3 +2,5 @@
 /gradlew text eol=lf
 /gradlew.bat text eol=crlf
 *.jar binary
+# Bundled data files are read byte for byte (TSV lines, checksums): never convert line endings.
+app/src/main/assets/** -text

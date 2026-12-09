@@ -30,8 +30,8 @@ internal const val SHEET_TAG = "sheet"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun KadrSheet(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+internal fun KadrSheet(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = CardColor, contentColor = TextMain) {
         Column(Modifier.fillMaxWidth().testTag(SHEET_TAG).imePadding().verticalScroll(rememberScrollState())
             .padding(start = ScreenPadding, end = ScreenPadding, bottom = 20.dp),
@@ -78,8 +78,6 @@ internal fun RatingSheet(film: Film, current: Int?, dismiss: () -> Unit, save: s
         if (current != null) TextButton({ commit(0) }, Modifier.align(Alignment.CenterHorizontally), enabled = !saving) {
             Text("Удалить оценку", color = Danger)
         }
-        else Text("Оценивайте только просмотренные фильмы", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodySmall, color = TextMuted)
     }
 }
 
@@ -94,7 +92,7 @@ internal fun FiltersSheet(available: List<String>, filter: CatalogFilter, close:
     var start by rememberSaveable { mutableStateOf(filter.from) }
     var end by rememberSaveable { mutableStateOf(filter.to) }
     var hidden by rememberSaveable { mutableStateOf(filter.hideRated) }
-    val draft = CatalogFilter(chosen, start, end, hidden)
+    val draft = filter.copy(genres = chosen, from = start, to = end, hideRated = hidden)
     val error = draft.yearError()
     KadrSheet(close) {
         SheetHeader("Фильтры", close)
@@ -147,24 +145,28 @@ internal fun Explanation(pick: Pick, basis: Film?, basisRating: Int?, close: () 
         SheetHeader("Почему этот фильм?", close)
         Text(pick.film.title, color = TextMuted, style = MaterialTheme.typography.bodyLarge)
         val similar = pick.similarTo?.let { if (it == basis?.id) basis.title else null }
+        val alike = pick.alike?.let { if (it == basis?.id) basis.title else null }
+        if (pick.person != null) ExplanationStep(R.drawable.spark, "Ваши любимые",
+            "${pick.person.roleLabel} ${pick.person.name} в ваших любимых.")
         if (pick.genre != null) ExplanationStep(R.drawable.spark, "Близкие вам жанры",
             "Вы высоко оценили фильмы в жанре «${genreLabel(pick.genre).lowercase()}». Этот фильм тоже к нему относится.")
         if (pick.similarTo != null) ExplanationStep(R.drawable.nav_catalog, "Связь с любимыми фильмами",
             if (similar != null) "Зрители MovieLens, которым понравился «$similar», часто высоко оценивали и этот фильм."
             else "Зрители MovieLens, которым понравились ваши любимые фильмы, часто высоко оценивали и этот.")
-        if (pick.genre == null && pick.similarTo == null) {
+        if (pick.alike != null) ExplanationStep(R.drawable.nav_catalog, "Похожий сюжет и люди",
+            if (alike != null) "По описанию, авторам, актёрам и темам фильм близок к «$alike», который вам понравился."
+            else "По описанию, авторам, актёрам и темам фильм близок к тем, что вам понравились.")
+        if (pick.genre == null && pick.similarTo == null && pick.alike == null && pick.person == null) {
             if (pick.personal) ExplanationStep(R.drawable.spark, "Подобран по вашим оценкам",
                 "Место в подборке рассчитано по вашим оценкам и общим признакам фильма.")
-            else ExplanationStep(R.drawable.nav_home, "Популярен в исходном наборе оценок",
-                "Пока нет оценок, которые влияют на подборку, поэтому показываем фильмы, высоко оценённые зрителями MovieLens.")
+            else ExplanationStep(R.drawable.nav_home, "Нравится многим зрителям",
+                "Ваших оценок пока мало, поэтому здесь фильмы, которые высоко оценили зрители MovieLens.")
         }
         if (basis != null) Panel {
             Text("Основание", color = Lavender, fontWeight = FontWeight.Bold)
             Text("«${basis.title}»" + (basisRating?.let { " · ваша оценка: $it" } ?: ""))
             TextButton({ open(basis.id) }, contentPadding = PaddingValues(0.dp)) { Text("Открыть фильм →") }
         }
-        Text("Объяснение показывает данные, участвовавшие в расчёте. Это не вероятность того, что фильм понравится.",
-            style = MaterialTheme.typography.bodySmall, color = TextMuted)
         PrimaryButton("Понятно", close, Modifier.fillMaxWidth())
     }
 }

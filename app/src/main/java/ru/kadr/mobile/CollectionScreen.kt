@@ -20,26 +20,41 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Screens 08 and 09: one collection with the tabs «Посмотреть» and «Оценки», latest changes first. */
+internal enum class CollectionTab { Saved, Rated, People }
+
+/** Screens 08 and 09: one collection with the tabs «Посмотреть», «Оценки» and «Люди», latest changes first. */
 internal fun LazyListScope.collectionItems(
-    lib: Library, showRated: Boolean, onTab: (Boolean) -> Unit, open: (Int) -> Unit,
+    lib: Library, tab: CollectionTab, onTab: (CollectionTab) -> Unit, open: (Int) -> Unit,
     unsave: (Film) -> Unit, editRating: (Int) -> Unit, findFilm: () -> Unit, rateFirst: () -> Unit,
+    openPerson: (String) -> Unit, removePerson: (FavoritePerson) -> Unit,
 ) {
-    item { ScreenTitle("Моя коллекция", "Ваши планы и впечатления.") }
+    val showRated = tab == CollectionTab.Rated
+    item { ScreenTitle("Моя коллекция") }
     item {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardColor).padding(5.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            CollectionTab("Посмотреть · ${lib.saved.size}", !showRated, Modifier.weight(1f)) { onTab(false) }
-            CollectionTab("Оценки · ${lib.ratings.size}", showRated, Modifier.weight(1f)) { onTab(true) }
+            TabLabel("Посмотреть · ${lib.saved.size}", tab == CollectionTab.Saved, Modifier.weight(1f)) { onTab(CollectionTab.Saved) }
+            TabLabel("Оценки · ${lib.ratings.size}", showRated, Modifier.weight(1f)) { onTab(CollectionTab.Rated) }
+            TabLabel("Люди · ${lib.favorites.size}", tab == CollectionTab.People, Modifier.weight(1f)) { onTab(CollectionTab.People) }
         }
+    }
+    if (tab == CollectionTab.People) {
+        if (lib.favorites.isEmpty()) item {
+            EmptyState(R.drawable.spark, "Пока нет любимых", "Нажмите на актёра или режиссёра в карточке фильма.",
+                "Найти фильм", findFilm)
+        }
+        items(lib.favorites, key = { "p" + it.id }) { person ->
+            FavoriteRow(person, lib.index.byPerson[person.id]?.size ?: 0, { openPerson(person.id) }) { removePerson(person) }
+        }
+        return
     }
     val ids = if (showRated) lib.ratingOrder else lib.savedOrder
     val list = ids.mapNotNull(lib::film)
     if (list.isEmpty()) item {
-        if (showRated) EmptyState(R.drawable.spark, "Пока без оценок", "Оцените знакомые фильмы, чтобы рассказать о своём вкусе.",
+        if (showRated) EmptyState(R.drawable.spark, "Пока без оценок", "По ним строится подборка.",
             "Оценить знакомые фильмы", rateFirst)
-        else EmptyState(R.drawable.bookmark, "Здесь будут ваши планы на вечер",
-            "Сохраняйте интересные фильмы. Они будут ждать вас здесь.", "Найти фильм", findFilm)
+        else EmptyState(R.drawable.bookmark, "Здесь будут ваши планы на вечер", "Сохраняйте фильмы на потом.",
+            "Найти фильм", findFilm)
     }
     items(list, key = { (if (showRated) "r" else "s") + it.id }) { film ->
         Column {
@@ -55,7 +70,7 @@ internal fun LazyListScope.collectionItems(
 }
 
 @Composable
-private fun CollectionTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TabLabel(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Text(label, modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) LimeTint else CardColor)
         .selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp)
         .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 8.dp),

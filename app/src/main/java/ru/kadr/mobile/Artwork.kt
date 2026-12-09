@@ -47,6 +47,16 @@ internal fun BookmarkButton(saved: Boolean, title: String, toggle: () -> Unit, m
 @Composable
 internal fun tileWidth(): Dp = (136.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).coerceAtMost(220.dp)
 
+/** Title under a poster: always two lines tall, so neighbouring tiles stay aligned. */
+@Composable
+internal fun TileTitle(title: String) = Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+
+/** Year and genre under a poster: always one line. */
+@Composable
+internal fun TileMeta(film: Film) = Text(film.metadata(compact = true), color = TextMuted,
+    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
 @Composable
 fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, toggle: (() -> Unit)? = null,
                why: (() -> Unit)? = null, open: () -> Unit) {
@@ -65,11 +75,10 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, tog
                 Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", Modifier.padding(5.dp).size(18.dp), tint = Lime)
             }
         }
+        // Fixed line counts keep every tile in a row the same height, so «Почему?» lines up whatever the title length.
         Column(Modifier.clickable(onClick = open).padding(top = 6.dp)) {
-            Text(film.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(film.metadata(compact = true), color = TextMuted,
-                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TileTitle(film.title)
+            TileMeta(film)
         }
         if (why != null) Text("Почему?", Modifier.heightIn(min = 40.dp).clickable(role = Role.Button,
             onClickLabel = "Почему этот фильм?", onClick = why).wrapContentHeight(Alignment.CenterVertically),
@@ -79,10 +88,10 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, tog
 
 @Composable
 internal fun FilmShelf(title: String, films: List<Film>, saved: Set<Int>, ratings: Map<Int, Int>,
-                       open: (Int) -> Unit, showAll: (() -> Unit)? = null) {
+                       open: (Int) -> Unit, showAll: (() -> Unit)? = null, action: String = "Все фильмы") {
     val width = tileWidth()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ShelfHeader(title, showAll)
+        ShelfHeader(title, showAll, action)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(films, key = { it.id }) { film ->
                 PosterTile(film, Modifier.width(width), film.id in saved, ratings[film.id]) { open(film.id) }
@@ -92,16 +101,17 @@ internal fun FilmShelf(title: String, films: List<Film>, saved: Set<Int>, rating
 }
 
 @Composable
-internal fun ShelfHeader(title: String, showAll: (() -> Unit)?) {
+internal fun ShelfHeader(title: String, showAll: (() -> Unit)?, action: String = "Все фильмы") {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        if (showAll != null) TextButton(showAll) { Text("Все фильмы") }
+        if (showAll != null) TextButton(showAll) { Text(action) }
     }
 }
 
 /** Large first pick of screen 03: artwork, title, genres, one short reason and «О фильме». */
 @Composable
-internal fun FeaturedFilm(pick: Pick, reason: String, saved: Boolean, why: () -> Unit, toggle: () -> Unit, open: () -> Unit) {
+internal fun FeaturedFilm(pick: Pick, reason: String, saved: Boolean, why: () -> Unit, toggle: () -> Unit, open: () -> Unit,
+                          hide: (() -> Unit)? = null) {
     val film = pick.film
     Surface(shape = RoundedCornerShape(22.dp), color = CardColor, contentColor = TextMain) {
         Column {
@@ -116,6 +126,9 @@ internal fun FeaturedFilm(pick: Pick, reason: String, saved: Boolean, why: () ->
                 ReasonLine(reason, why)
                 PrimaryButton("О фильме", open, Modifier.fillMaxWidth(),
                     trailing = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp)) })
+                if (hide != null) TextButton(hide, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Не интересно", color = TextMuted)
+                }
             }
         }
     }
@@ -138,11 +151,13 @@ internal fun ReasonLine(reason: String, why: () -> Unit) {
 internal fun shortReason(pick: Pick, titleOf: (Int) -> String? = { null }): String {
     val similar = pick.similarTo?.let(titleOf)
     return when {
+        pick.person != null -> "${pick.person.roleLabel}: ${pick.person.name} ♥"
         similar != null -> "Похож на «$similar»"
         pick.similarTo != null -> "Похож на фильм, который вам понравился"
+        pick.alike != null -> pick.alike.let(titleOf)?.let { "Сюжет и люди как в «$it»" } ?: "Похож по сюжету и людям"
         pick.genre != null -> "Вам нравится жанр «${genreLabel(pick.genre).lowercase()}»"
         pick.personal -> "Подобран по вашим оценкам"
-        else -> "Популярен в исходном наборе оценок"
+        else -> "Нравится многим зрителям"
     }
 }
 

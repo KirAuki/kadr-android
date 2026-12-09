@@ -6,10 +6,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
@@ -17,9 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** Catalogue order. Popularity is the number of training votes, the rating is the smoothed training mean. */
+enum class Sort(val label: String) { Popular("Популярные"), Rated("Высокий рейтинг"), Newest("Сначала новые"),
+    Oldest("Сначала старые"), Title("По названию") }
+
 /** Applied catalogue conditions: genres joined with OR, the year range and hiding rated films with AND. */
 data class CatalogFilter(val genres: List<String> = emptyList(), val from: String = "", val to: String = "",
-                         val hideRated: Boolean = false) {
+                         val hideRated: Boolean = false, val sort: Sort = Sort.Popular) {
     val count get() = genres.size + (if (from.isNotEmpty() || to.isNotEmpty()) 1 else 0) + (if (hideRated) 1 else 0)
     val years get() = (from.toIntOrNull() ?: 0)..(to.toIntOrNull() ?: 9999)
     val yearLabel get() = when {
@@ -37,19 +43,32 @@ data class CatalogFilter(val genres: List<String> = emptyList(), val from: Strin
 
     companion object {
         val saver: Saver<CatalogFilter, Any> = listSaver(
-            save = { listOf(ArrayList(it.genres), it.from, it.to, it.hideRated) },
-            restore = { @Suppress("UNCHECKED_CAST") CatalogFilter(it[0] as List<String>, it[1] as String, it[2] as String, it[3] as Boolean) })
+            save = { listOf(ArrayList(it.genres), it.from, it.to, it.hideRated, it.sort.name) },
+            restore = { @Suppress("UNCHECKED_CAST") CatalogFilter(it[0] as List<String>, it[1] as String, it[2] as String,
+                it[3] as Boolean, Sort.valueOf(it[4] as String)) })
     }
 }
 
+private val titleOrder = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru"))
+
+internal fun sortCatalog(index: FilmIndex, films: List<Film>, sort: Sort): List<Film> = when (sort) {
+    Sort.Popular -> films.sortedWith(compareByDescending<Film> { it.facts.voteCount }.thenBy { it.id })
+    Sort.Rated -> films.sortedWith(compareByDescending<Film> { index.popularity[it.id] ?: 0.0 }.thenBy { it.id })
+    Sort.Newest -> films.sortedWith(compareByDescending<Film> { it.year }.thenBy { it.id })
+    Sort.Oldest -> films.sortedWith(compareBy<Film> { if (it.year > 0) it.year else Int.MAX_VALUE }.thenBy { it.id })
+    Sort.Title -> films.sortedWith(compareBy(titleOrder) { it.title })
+}
+
+/** A query matches the Russian and original titles or the name of a director, writer or actor. */
 internal fun filterCatalog(index: FilmIndex, query: String, filter: CatalogFilter, rated: Set<Int>): List<Film> {
-    val search = query.trim().lowercase().replace('ё', 'е')
-    if (search.isEmpty() && filter.count == 0) return index.catalog
+    val search = query.trim().normalizedSearch()
     val years = filter.years
-    return index.catalog.filter { f ->
-        (!filter.hideRated || f.id !in rated) && f.year in years && f.searchableTitle.contains(search) &&
+    val found = if (search.isEmpty() && filter.count == 0) index.catalog else index.catalog.filter { f ->
+        (!filter.hideRated || f.id !in rated) && f.year in years &&
+            (f.searchableTitle.contains(search) || f.searchablePeople.contains(search)) &&
             (filter.genres.isEmpty() || index.genres.getValue(f.id).any { it in filter.genres })
     }
+    return sortCatalog(index, found, filter.sort)
 }
 
 /** Screen 04: search with the filter button, chips of the conditions and a poster grid. */
@@ -75,13 +94,33 @@ internal fun LazyListScope.catalogItems(
     }
     item { FilterChips(filter, available, onFilter) }
     item {
-        Text("Найдено: " + results.size, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Найдено: " + results.size, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            SortMenu(filter.sort) { onFilter(filter.copy(sort = it)) }
+        }
     }
     if (results.isEmpty()) item {
         EmptyState(R.drawable.nav_catalog, "Ничего не найдено", "Попробуйте другое название или сбросьте фильтры.",
-            "Сбросить поиск и фильтры", { onQuery(""); onFilter(CatalogFilter()) })
+            "Сбросить поиск и фильтры", { onQuery(""); onFilter(CatalogFilter(sort = filter.sort)) })
     }
     posterGrid(results, columns, lib, open)
+}
+
+@Composable
+private fun SortMenu(current: Sort, choose: (Sort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton({ open = true }) {
+            Text(current.label, style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.Default.ArrowDropDown, "Порядок: ${current.label}. Изменить")
+        }
+        DropdownMenu(open, { open = false }) {
+            Sort.entries.forEach { sort ->
+                DropdownMenuItem({ Text(sort.label) }, { choose(sort); open = false },
+                    trailingIcon = if (sort == current) ({ Icon(Icons.Default.Check, null) }) else null)
+            }
+        }
+    }
 }
 
 /** «Все» and quick genre chips; active year and «Скрыть оценённые» conditions appear as removable chips. */

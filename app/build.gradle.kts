@@ -4,35 +4,35 @@ import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.kapt")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
 android {
     namespace = "ru.kadr.mobile"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "ru.kadr.mobile"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
     if (providers.gradleProperty("kadrIsolatedTest").isPresent) {
-        buildTypes.getByName("debug") { applicationIdSuffix = ".qa" }
+        buildTypes.configureEach { applicationIdSuffix = ".qa" }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 }
+// Gradle and the compilers run on JDK 25; the app bytecode stays Java 17, which every supported Android version runs.
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 val researchData = rootProject.file("research/local")
 val catalogFiles = listOf("ml-1m.kadr.json", "ml-1m.stats.json")
-val prepareMovieLens by tasks.registering {
+val prepareMovieLens = tasks.register("prepareMovieLens") {
     outputs.files(catalogFiles.map { researchData.resolve(it) })
     onlyIf { catalogFiles.any { !researchData.resolve(it).isFile } }
     doLast {
@@ -60,11 +60,12 @@ val prepareMovieLens by tasks.registering {
                 }
             }
         }
-        project.exec { workingDir(rootProject.projectDir); commandLine("node", "research/prepare.mjs") }
+        val node = ProcessBuilder("node", "research/prepare.mjs").directory(rootProject.projectDir).inheritIO().start()
+        check(node.waitFor() == 0) { "research/prepare.mjs failed" }
     }
 }
 val seedDatabase = layout.buildDirectory.file("generated/movielens/seed/catalog.db")
-val generateCatalogDatabase by tasks.registering(Exec::class) {
+val generateCatalogDatabase = tasks.register<Exec>("generateCatalogDatabase") {
     dependsOn(prepareMovieLens)
     val script = rootProject.file("research/seed-database.mjs")
     val catalog = researchData.resolve("ml-1m.kadr.json")
@@ -76,27 +77,30 @@ val generateCatalogDatabase by tasks.registering(Exec::class) {
 }
 
 val bundledAssets = layout.buildDirectory.dir("generated/movielens/assets")
-val bundleMovieLens by tasks.registering(Sync::class) {
+val bundleMovieLens = tasks.register<Sync>("bundleMovieLens") {
     dependsOn(prepareMovieLens)
     from(researchData) { include(catalogFiles) }
     from(generateCatalogDatabase)
     into(bundledAssets)
 }
-android.sourceSets.getByName("main").assets.srcDir(bundledAssets)
+// AGP 9 accepts generated directories only through the Variant API; preBuild keeps the Sync ahead of asset merging.
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addStaticSourceDirectory(bundledAssets.get().asFile.path)
+}
 tasks.named("preBuild") { dependsOn(bundleMovieLens) }
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("org.json:json:20260814")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    implementation("androidx.room:room-runtime:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.activity:activity-compose:1.13.0")
 }

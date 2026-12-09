@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.sp
 internal class HomeActions(
     val open: (Int) -> Unit, val toggle: (Int) -> Unit, val why: (Int) -> Unit, val rateFirst: () -> Unit,
     val showRatings: () -> Unit, val catalog: () -> Unit, val retry: () -> Unit, val shelf: (Shelf) -> Unit,
+    val allPicks: () -> Unit, val hide: (Film) -> Unit, val favorites: () -> Unit,
 )
 
 /**
@@ -59,12 +59,8 @@ internal fun LazyListScope.homeItems(lib: Library, state: Recommendations, actio
                     Modifier.size(16.dp).semantics { contentDescription = "Подборка обновляется" }, strokeWidth = 2.dp)
                 else IconButton(actions.retry) { Icon(Icons.Default.Refresh, "Обновить подборку", tint = TextMuted) }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(buildAnnotatedString { append("Ваш "); withStyle(SpanStyle(color = Lime)) { append("вечер.") } },
-                    Modifier.weight(1f), fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-1.2).sp, fontWeight = FontWeight.Bold)
-                Text("Хорошее кино.\nВ вашем вкусе.", style = MaterialTheme.typography.bodySmall, color = TextMuted,
-                    textAlign = TextAlign.End)
-            }
+            Text(buildAnnotatedString { append("Ваш "); withStyle(SpanStyle(color = Lime)) { append("вечер.") } },
+                fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-1.2).sp, fontWeight = FontWeight.Bold)
         }
     }
     val first = picks.firstOrNull()
@@ -73,15 +69,14 @@ internal fun LazyListScope.homeItems(lib: Library, state: Recommendations, actio
             item(key = "featured") {
                 FeaturedFilm(first, shortReason(first) { lib.film(it)?.title }, first.film.id in lib.saved,
                     why = { actions.why(first.film.id) }, toggle = { actions.toggle(first.film.id) },
-                    open = { actions.open(first.film.id) })
+                    open = { actions.open(first.film.id) }, hide = { actions.hide(first.film) })
             }
-            if (starting) item { SecondaryButton("Оценить знакомые фильмы", actions.rateFirst, Modifier.fillMaxWidth()) }
             if (picks.size > 1) item(key = "more") {
                 val width = tileWidth()
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ShelfHeader("Ещё может понравиться", actions.catalog)
+                    ShelfHeader("Ещё может понравиться", actions.allPicks, "Вся подборка")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(picks.drop(1), key = { it.film.id }) { pick ->
+                        items(picks.drop(1).take(PAGE_SIZE - 1), key = { it.film.id }) { pick ->
                             val movie = pick.film
                             PosterTile(movie, Modifier.width(width), movie.id in lib.saved, lib.ratings[movie.id],
                                 toggle = { actions.toggle(movie.id) }, why = { actions.why(movie.id) }) { actions.open(movie.id) }
@@ -100,10 +95,14 @@ internal fun LazyListScope.homeItems(lib: Library, state: Recommendations, actio
                 "Открыть оценки", actions.showRatings)
         }
     }
+    if (lib.favorites.isNotEmpty()) item(key = "favorites") {
+        val films = remember(lib.index, lib.favorites, lib.ratings.keys) { lib.index.favoriteFilms(lib.favorites, lib.ratings.keys) }
+        if (films.isNotEmpty()) FilmShelf("С вашими любимыми", films, lib.saved, lib.ratings, actions.open, actions.favorites, "Любимые")
+    }
     shelves.forEach { shelf ->
         if (shelf.genre in lib.index.byGenre) item(key = shelf.genre) {
             val selection = remember(lib.index, shelf) { lib.index.shelfFilms(shelf) }
-            if (selection.isNotEmpty()) FilmShelf(shelf.title, selection, lib.saved, lib.ratings, actions.open) { actions.shelf(shelf) }
+            if (selection.isNotEmpty()) FilmShelf(shelf.title, selection, lib.saved, lib.ratings, actions.open, showAll = { actions.shelf(shelf) })
         }
     }
 }

@@ -8,7 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,8 +21,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.text.NumberFormat
 import java.util.Locale
 
 private val russian = Locale.forLanguageTag("ru")
@@ -34,7 +35,8 @@ private val russian = Locale.forLanguageTag("ru")
 @Composable
 internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit,
                         toggle: () -> Unit, rate: () -> Unit, reason: String? = null, why: () -> Unit = {},
-                        onGenre: ((String) -> Unit)? = null, related: @Composable () -> Unit = {}) {
+                        onGenre: ((String) -> Unit)? = null, plot: Plot? = null, favorites: Set<String> = emptySet(),
+                        openPerson: (Credit) -> Unit = {}, related: @Composable () -> Unit = {}) {
     val type = MaterialTheme.typography
     Column(modifier.verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().heightIn(max = 350.dp).aspectRatio(1.3f)) {
@@ -76,22 +78,31 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
             if (reason != null) Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Lavender)
-                    Text("Почему в подборке", style = type.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(reason, Modifier.weight(1f), style = type.bodyMedium)
+                    TextButton(why) { Text("Почему?") }
                 }
-                Text(reason, style = type.bodyMedium, color = TextMuted)
-                TextButton(why, contentPadding = PaddingValues(0.dp)) { Text("Почему этот фильм? →") }
             }
-            if (film.summary.isNotBlank()) {
+            val story = film.summary.ifBlank { plot?.text.orEmpty() }
+            if (story.isNotBlank()) {
+                var expanded by rememberSaveable(film.id) { mutableStateOf(false) }
+                // The toggle appears only when the collapsed text was actually cut, whatever the font scale.
+                var cut by remember(story) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Сюжет", style = type.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(film.summary, style = type.bodyLarge)
+                    Text(story, style = type.bodyLarge, maxLines = if (expanded) Int.MAX_VALUE else 5,
+                        overflow = TextOverflow.Ellipsis, onTextLayout = { if (!expanded) cut = it.hasVisualOverflow })
+                    if (expanded || cut) TextButton({ expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (expanded) "Свернуть" else "Читать полностью · спойлеры")
+                    }
+                    if (film.summary.isBlank() && plot != null) Text("Википедия · CC BY-SA 4.0",
+                        style = type.bodySmall, color = TextMuted)
                 }
             }
             val facts = film.facts
-            if (facts.directors.isNotEmpty() || facts.countries.isNotEmpty()) {
+            if (facts.people.isNotEmpty() || facts.countries.isNotEmpty()) {
                 HorizontalDivider(color = LineColor)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (facts.directors.isNotEmpty()) FactLine(if (facts.directors.size == 1) "Режиссёр" else "Режиссёры", facts.directors)
+                    PeopleBlock(facts, favorites, openPerson)
                     if (facts.countries.isNotEmpty()) FactLine(if (facts.countries.size == 1) "Страна" else "Страны", facts.countries)
                 }
             }
@@ -117,11 +128,13 @@ private fun AudienceRatings(facts: FilmFacts) {
     val type = MaterialTheme.typography
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.surfaceVariant) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Оценки зрителей MovieLens", style = type.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(String.format(russian, "%.2f из 5", facts.average), style = type.headlineMedium,
-                fontWeight = FontWeight.Bold, color = colors.primary)
-            Text("Оценок в выборке: " + NumberFormat.getIntegerInstance(russian).format(facts.voteCount),
-                style = type.bodySmall, color = colors.onSurfaceVariant)
+            Text("Оценки зрителей", style = type.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(String.format(russian, "%.2f", facts.average), style = type.headlineMedium,
+                    fontWeight = FontWeight.Bold, color = colors.primary)
+                Text(plural(facts.voteCount, "оценка", "оценки", "оценок"), Modifier.padding(bottom = 4.dp),
+                    style = type.bodySmall, color = colors.onSurfaceVariant)
+            }
             for (star in 5 downTo 1) {
                 val count = facts.votes[star - 1]
                 val fraction = count.toFloat() / facts.voteCount

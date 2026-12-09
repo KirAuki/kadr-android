@@ -32,7 +32,7 @@ class AdaptiveLayoutTest {
                     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                         KadrTheme {
                             var showRating by remember { mutableStateOf(false) }
-                            var rating by remember { mutableStateOf<Int?>(null) }
+                            var rating by remember { mutableStateOf<Double?>(null) }
                             Box(Modifier.fillMaxSize()) {
                                 Box(Modifier.widthIn(max = 320.dp).fillMaxSize()) {
                                     FilmDetail(Modifier.fillMaxSize(), film, false, rating, {}, {}, { showRating = true }, null)
@@ -48,9 +48,9 @@ class AdaptiveLayoutTest {
             assertTrue(layouts.single().lineCount > 1)
             assertFalse(layouts.single().hasVisualOverflow)
             ui.onNodeWithText("☆ Оценить").performScrollTo().performClick()
-            ui.onNodeWithContentDescription("Оценка 5 из 5").performScrollTo().performClick()
+            ui.onNodeWithContentDescription("Оценка 5 из 5").performScrollTo().performClick().performClick()
             ui.onNodeWithText("Сохранить оценку").performScrollTo().performClick()
-            ui.onNodeWithText("★ Ваша оценка: 5").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("★ Ваша оценка: 4,5").performScrollTo().assertIsDisplayed()
         }
     }
 }

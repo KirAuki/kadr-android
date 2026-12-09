@@ -33,7 +33,7 @@ private val russian = Locale.forLanguageTag("ru")
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Int?, back: () -> Unit,
+internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: Double?, back: () -> Unit,
                         toggle: () -> Unit, rate: () -> Unit, reason: String? = null, why: () -> Unit = {},
                         onGenre: ((String) -> Unit)? = null, plot: Plot? = null, favorites: Set<String> = emptySet(),
                         openPerson: (Credit) -> Unit = {}, related: @Composable () -> Unit = {}) {
@@ -70,7 +70,7 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
                 val columns = if (maxWidth < 320.dp * LocalDensity.current.fontScale) 1 else 2
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     maxItemsInEachRow = columns) {
-                    PrimaryButton(rating?.let { "★ Ваша оценка: $it" } ?: "☆ Оценить", rate, Modifier.weight(1f))
+                    PrimaryButton(rating?.let { "★ Ваша оценка: ${formatStars(it)}" } ?: "☆ Оценить", rate, Modifier.weight(1f))
                     SecondaryButton(if (saved) "✓ В списке" else "Посмотреть позже", toggle, Modifier.weight(1f))
                 }
             }
@@ -135,13 +135,14 @@ private fun AudienceRatings(facts: FilmFacts) {
                 Text(plural(facts.voteCount, "оценка", "оценки", "оценок"), Modifier.padding(bottom = 4.dp),
                     style = type.bodySmall, color = colors.onSurfaceVariant)
             }
-            for (star in 5 downTo 1) {
-                val count = facts.votes[star - 1]
+            for (index in facts.votes.indices.reversed()) {
+                val count = facts.votes[index]
+                val grade = formatStars(facts.grade(index))
                 val fraction = count.toFloat() / facts.voteCount
                 Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                    contentDescription = "Баллов: $star, оценок: $count"
+                    contentDescription = "Баллов: $grade, оценок: $count"
                 }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("$star ★", style = type.labelSmall)
+                    Text("$grade ★", Modifier.widthIn(min = 40.dp * LocalDensity.current.fontScale), style = type.labelSmall)
                     Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(colors.onSurface.copy(alpha = 0.1f))) {
                         Spacer(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(colors.primary))
                     }

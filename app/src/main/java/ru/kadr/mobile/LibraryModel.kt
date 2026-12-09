@@ -17,7 +17,7 @@ private val legacyFilms = films.associateBy { it.id }
  * [ratingOrder] and [savedOrder] list film IDs with the most recently changed first.
  * [introDone] is true once the welcome screen was passed or the profile already holds data.
  */
-data class Library(val index: FilmIndex, val saved: Set<Int>, val ratings: Map<Int,Int>,
+data class Library(val index: FilmIndex, val saved: Set<Int>, val ratings: Map<Int, Double>,
                    val personal: Boolean, val mode: Mode, val availableVersion: String,
                    val ratingOrder: List<Int> = emptyList(), val savedOrder: List<Int> = emptyList(),
                    val savedAt: Map<Int, Long> = emptyMap(), val introDone: Boolean = true,
@@ -29,14 +29,14 @@ data class Library(val index: FilmIndex, val saved: Set<Int>, val ratings: Map<I
      * Input of the ranking: ratings, plus «Не интересно» marks of unrated films counted as a rating of 2,
      * a mild negative signal that also keeps the film out of the selection.
      */
-    val rankingHistory: Map<Int, Int> = catalogRatings + hiddenOrder.filter { it in index.byId && it !in ratings }.associateWith { 2 }
+    val rankingHistory: Map<Int, Double> = catalogRatings + hiddenOrder.filter { it in index.byId && it !in ratings }.associateWith { 2.0 }
     fun film(id: Int): Film? = index.byId[id] ?: legacyFilms[id]
 }
 
 /** Home screen state: the last finished ranking stays visible while a newer one is computed. */
 data class Recommendations(val ranking: Ranking? = null, val computing: Boolean = true, val failed: Boolean = false)
 
-private data class RankingInput(val index: FilmIndex, val ratings: Map<Int, Int>, val personal: Boolean, val mode: Mode,
+private data class RankingInput(val index: FilmIndex, val ratings: Map<Int, Double>, val personal: Boolean, val mode: Mode,
                                 val favorites: Set<String>)
 
 class LibraryModel(app: Application, private val db: CatalogDatabase, private val prefs: android.content.SharedPreferences,
@@ -117,14 +117,25 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         }
     }
 
+    /**
+     * Fills an empty database from the APK catalogue, and replaces the catalogue once after an app update brings a new
+     * one (0.6 → 0.7: MovieLens 1M → 32M). A package imported in the settings stays until the next such update.
+     * Ratings, the watchlist and marks are kept: MovieLens IDs are the same in both editions.
+     */
     fun load() = execute {
-        val seed = if (dao.hasMovieLens()) null else getApplication<Application>().assets.open("ml-1m.kadr.json").use(::readCatalog)
+        val assets = getApplication<Application>().assets
+        val bundled = bundledVersion(assets)
+        fun stale() = !dao.hasMovieLens() || dao.setting("bundled") != bundled
+        val seed = if (stale()) assets.open(CATALOG_ASSET).use(::readCatalog) else null
         db.runInTransaction {
-            if (seed != null && !dao.hasMovieLens()) writeCatalog(seed)
+            if (seed != null && stale()) {
+                writeCatalog(seed)
+                dao.put(Setting("bundled", bundled))
+            }
             if (dao.setting("welcome") == null) {
                 for (f in films) {
                     val row = Personal(f.id, prefs.getBoolean("saved_" + f.id, false),
-                        prefs.getInt("rating_" + f.id, 0).coerceIn(0,5))
+                        prefs.getInt("rating_" + f.id, 0).coerceIn(0,5).toDouble())
                     if (row.saved || row.rating > 0) dao.put(row)
                 }
                 dao.put(Setting("personal", prefs.getBoolean("prioritize_genres", true).toString()))
@@ -155,7 +166,7 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         }
         val index = checkNotNull(currentIndex)
         val profile = dao.profile().filter { it.id in index.byId || it.id in legacyFilms }
-        val rated = profile.filter { it.rating != 0 }.sortedWith(compareByDescending<Personal> { it.ratedAt }.thenBy { it.id })
+        val rated = profile.filter { it.rating != 0.0 }.sortedWith(compareByDescending<Personal> { it.ratedAt }.thenBy { it.id })
         val saved = profile.filter { it.saved }.sortedWith(compareByDescending<Personal> { it.savedAt }.thenBy { it.id })
         val hidden = profile.filter { it.hidden }.sortedWith(compareByDescending<Personal> { it.hiddenAt }.thenBy { it.id })
         mutableLibrary.value = Library(index, saved.map { it.id }.toSet(), rated.associate { it.id to it.rating },
@@ -174,16 +185,16 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         refresh()
     }
 
-    private fun rated(score: Int): (Personal) -> Personal = { row ->
-        val value = score.coerceIn(0, 5)
-        row.copy(rating = value, ratedAt = if (value == 0) 0 else clock())
+    private fun rated(score: Double): (Personal) -> Personal = { row ->
+        val value = halfStars(score)
+        row.copy(rating = value, ratedAt = if (value == 0.0) 0 else clock())
     }
 
     /** Fire-and-forget rating; failures appear in [message]. */
-    fun rate(id: Int, score: Int) = execute { change(id, rated(score)) }
+    fun rate(id: Int, score: Double) = execute { change(id, rated(score)) }
 
     /** Rating for sheets that stay open on failure: throws instead of reporting through [message]. 0 removes it. */
-    suspend fun saveRating(id: Int, score: Int) = withContext(worker) { change(id, rated(score)) }
+    suspend fun saveRating(id: Int, score: Double) = withContext(worker) { change(id, rated(score)) }
 
     fun toggle(id: Int) = execute {
         change(id) { if (it.saved) it.copy(saved = false, savedAt = 0) else it.copy(saved = true, savedAt = clock()) }
@@ -233,6 +244,13 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     }
     override fun onCleared() { worker.close(); super.onCleared() }
 }
+
+/** Version of the APK catalogue: the first 12 hex digits of its SHA-256, recorded in the statistics file. */
+internal fun bundledVersion(assets: android.content.res.AssetManager): String =
+    assets.open(STATS_ASSET).bufferedReader(Charsets.UTF_8).use { org.json.JSONObject(it.readText()) }.getString("dataset").take(12)
+
+/** Rounds to the nearest half star within 0…5; 0 means no rating. */
+internal fun halfStars(score: Double): Double = (Math.round(score.coerceIn(0.0, 5.0) * 2) / 2.0)
 
 /** Waits for the value and rethrows the original failure, so the error message shown to the user stays readable. */
 private fun <T> CompletableFuture<T>.result(): T = try { join() } catch (e: CompletionException) { throw e.cause ?: e }

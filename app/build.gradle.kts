@@ -1,5 +1,3 @@
-import java.net.URI
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 plugins {
@@ -15,8 +13,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
     }
     if (providers.gradleProperty("kadrIsolatedTest").isPresent) {
         buildTypes.configureEach { applicationIdSuffix = ".qa" }
@@ -29,46 +27,47 @@ android {
 }
 // Gradle and the compilers run on JDK 25; the app bytecode stays Java 17, which every supported Android version runs.
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+// -PkadrScale enables ScaleBenchmarkTest (MovieLens 32M catalogues from research/prepare32.mjs); it needs a larger heap.
+if (providers.gradleProperty("kadrScale").isPresent) {
+    tasks.withType<Test>().configureEach {
+        systemProperty("kadr.scale", "1")
+        maxHeapSize = "6g"
+        outputs.upToDateWhen { false }
+    }
+}
 
 val researchData = rootProject.file("research/local")
-val catalogFiles = listOf("ml-1m.kadr.json", "ml-1m.stats.json")
+val catalogFiles = listOf("ml-32m.kadr.json", "ml-32m.stats.json")
+// -PkadrMinRatings=500|100|20|10|1 picks the bundled catalogue size (films with at least that many training ratings).
+val minRatings = providers.gradleProperty("kadrMinRatings").orNull
 val prepareMovieLens = tasks.register("prepareMovieLens") {
     outputs.files(catalogFiles.map { researchData.resolve(it) })
-    onlyIf { catalogFiles.any { !researchData.resolve(it).isFile } }
+    onlyIf { minRatings != null || catalogFiles.any { !researchData.resolve(it).isFile } }
     doLast {
-        researchData.mkdirs()
-        val archive = researchData.resolve("ml-1m.zip")
-        val expected = "a6898adb50b9ca05aa231689da44c217cb524e7ebd39d264c56e2832f2c54e20"
-        fun checked(bytes: ByteArray): ByteArray {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            check(digest == expected) { "MovieLens archive checksum mismatch" }
-            return bytes
-        }
-        if (archive.isFile) checked(archive.readBytes()) else {
-            check(!gradle.startParameter.isOffline) { "First build needs the MovieLens archive in research/local or network access." }
-            val connection = URI("https://files.grouplens.org/datasets/movielens/ml-1m.zip").toURL().openConnection()
-            connection.connectTimeout = 15000
-            connection.readTimeout = 60000
-            archive.writeBytes(checked(connection.getInputStream().use { it.readBytes() }))
-        }
-        ZipFile(archive).use { zip ->
-            for (name in listOf("movies.dat", "ratings.dat")) {
-                val target = researchData.resolve("ml-1m/$name")
-                target.parentFile.mkdirs()
-                zip.getInputStream(zip.getEntry("ml-1m/$name")).use { stream ->
-                    target.outputStream().use { stream.copyTo(it) }
+        val source = researchData.resolve("ml-32m")
+        val names = listOf("movies.csv", "ratings.csv", "checksums.txt", "README.txt")
+        if (names.any { !source.resolve(it).isFile }) {
+            // The 240 MB archive is not downloaded by the build; research/prepare32.mjs checks the MD5 sums inside it.
+            val archive = listOf("ml-32m.zip", "ml-32m-download/ml-32m.zip").map(researchData::resolve).firstOrNull { it.isFile }
+                ?: error("Put ml-32m.zip from https://grouplens.org/datasets/movielens/32m/ into research/local (see research/README.md)")
+            ZipFile(archive).use { zip ->
+                for (name in names) {
+                    val target = source.resolve(name)
+                    target.parentFile.mkdirs()
+                    zip.getInputStream(zip.getEntry("ml-32m/$name")).use { stream -> target.outputStream().use { stream.copyTo(it) } }
                 }
             }
         }
-        val node = ProcessBuilder("node", "research/prepare.mjs").directory(rootProject.projectDir).inheritIO().start()
-        check(node.waitFor() == 0) { "research/prepare.mjs failed" }
+        val node = ProcessBuilder(listOf("node", "research/prepare32.mjs") + listOfNotNull(minRatings?.let { "--ship" }, minRatings))
+            .directory(rootProject.projectDir).inheritIO().start()
+        check(node.waitFor() == 0) { "research/prepare32.mjs failed" }
     }
 }
 val seedDatabase = layout.buildDirectory.file("generated/movielens/seed/catalog.db")
 val generateCatalogDatabase = tasks.register<Exec>("generateCatalogDatabase") {
     dependsOn(prepareMovieLens)
     val script = rootProject.file("research/seed-database.mjs")
-    val catalog = researchData.resolve("ml-1m.kadr.json")
+    val catalog = researchData.resolve("ml-32m.kadr.json")
     inputs.files(script, catalog)
     outputs.file(seedDatabase)
     val output = seedDatabase.get().asFile

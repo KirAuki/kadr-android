@@ -58,15 +58,15 @@ internal fun TileMeta(film: Film) = Text(film.metadata(compact = true), color = 
     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, toggle: (() -> Unit)? = null,
+fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Double?, toggle: (() -> Unit)? = null,
                why: (() -> Unit)? = null, open: () -> Unit) {
     Column(modifier) {
         Box {
             Poster(film, Modifier.fillMaxWidth().aspectRatio(0.82f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open))
             if (rating != null) Surface(modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                 color = OverlayColor, shape = RoundedCornerShape(8.dp)) {
-                Text("★ $rating", Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    .semantics { contentDescription = "Ваша оценка: $rating из 5" },
+                Text("★ ${formatStars(rating)}", Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    .semantics { contentDescription = "Ваша оценка: ${formatStars(rating)} из 5" },
                     color = Lime, style = MaterialTheme.typography.labelMedium)
             }
             if (toggle != null) BookmarkButton(saved, film.title, toggle, Modifier.align(Alignment.TopEnd).padding(6.dp))
@@ -87,7 +87,7 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Int?, tog
 }
 
 @Composable
-internal fun FilmShelf(title: String, films: List<Film>, saved: Set<Int>, ratings: Map<Int, Int>,
+internal fun FilmShelf(title: String, films: List<Film>, saved: Set<Int>, ratings: Map<Int, Double>,
                        open: (Int) -> Unit, showAll: (() -> Unit)? = null, action: String = "Все фильмы") {
     val width = tileWidth()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

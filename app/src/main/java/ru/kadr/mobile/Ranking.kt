@@ -3,7 +3,7 @@ package ru.kadr.mobile
 import kotlin.math.sqrt
 import java.util.PriorityQueue
 
-const val RANKING_VERSION = "kadr-rank-3"
+const val RANKING_VERSION = "kadr-rank-4"
 
 /** Films per page of the selection; the research bench always measures the first page. */
 const val PAGE_SIZE = 10
@@ -34,7 +34,8 @@ class FilmIndex(val catalog: List<Film>, val neighbors: Map<Int, List<Neighbor>>
                 val similar: Map<Int, List<Neighbor>> = emptyMap()) {
     val byId = catalog.associateBy { it.id }
     val popular = catalog.sortedWith(compareByDescending<Film> { popularity[it.id] ?: 0.0 }.thenBy { it.id })
-    val genres = catalog.associate { it.id to it.genre.split(" · ") }
+    /** Empty for a film without genres: it stays in the catalogue and search but never enters a selection. */
+    val genres = catalog.associate { it.id to if (it.genre.isBlank()) emptyList() else it.genre.split(" · ") }
     val byGenre = popular.flatMap { film -> genres.getValue(film.id).map { it to film.id } }.groupBy({ it.first }, { it.second })
     /** Person ID → films in popularity order. */
     val byPerson: Map<String, List<Int>> by lazy {
@@ -63,12 +64,13 @@ private data class Candidate(val id: Int, val slot: Int, val score: Double, val 
 private val bestFirst = compareByDescending<Candidate> { it.score }.thenByDescending { it.prior }.thenBy { it.id }
 
 /**
- * kadr-rank-3. Candidates come from the edges of liked films layer by layer, then films of favourite people, films of
+ * kadr-rank-4: kadr-rank-3 with half-star ratings (0.5…5, 3 is neutral) and without films that have no genres.
+ * Candidates come from the edges of liked films layer by layer, then films of favourite people, films of
  * liked genres and popular films, up to the budget. Each candidate gets the weighted average of the available
  * components: genre cosine on 0..1, Σ(rating−3)·similarity over co-rating edges and over content edges, each divided by
  * its maximum over the pool. [count] films are returned; a larger count is a longer prefix of the same order.
  */
-fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode,
+fun rank(index: FilmIndex, ratings: Map<Int, Double>, personal: Boolean, mode: Mode,
          method: Method = Method.Hybrid, count: Int = PAGE_SIZE, favorites: Set<String> = emptySet(),
          checkpoint: () -> Unit = {}): Ranking {
     val start = System.nanoTime()
@@ -92,7 +94,7 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
     var visits = 0
     fun slot(id: Int): Int? {
         visits++
-        if (id in history) return null
+        if (id in history || index.genres[id].isNullOrEmpty()) return null
         return slots[id] ?: if (slots.size < cap) slots.size.also { slots[id] = it } else null
     }
     val useGenre = personal && (method == Method.Genre || method == Method.Hybrid)
@@ -102,7 +104,7 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
     if (useGenre) for ((id, rating) in history) {
         checkpoint()
         val weight = rating - 3
-        if (weight == 0) continue
+        if (weight == 0.0) continue
         val genres = index.genres.getValue(id)
         for (genre in genres) {
             genreWeights[genre] = (genreWeights[genre] ?: 0.0) + weight / sqrt(genres.size.toDouble())
@@ -112,7 +114,7 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
     if (useNeighbors || useContent) {
         // Give each liked film its nearest neighbour before visiting the next layer.
         val liked = history.entries.filter { it.value > 3 }
-            .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+            .sortedWith(compareByDescending<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
         val rows = (if (useNeighbors) liked.mapNotNull { index.neighbors[it.key] } else emptyList()) +
             (if (useContent) liked.mapNotNull { index.similar[it.key] } else emptyList())
         layers@ for (position in 0 until depth) {
@@ -145,7 +147,7 @@ fun rank(index: FilmIndex, ratings: Map<Int, Int>, personal: Boolean, mode: Mode
         for ((id, rating) in history) {
             checkpoint()
             val weight = rating - 3
-            if (weight == 0) continue
+            if (weight == 0.0) continue
             val row = rows[id].orEmpty()
             for (i in 0 until minOf(depth, row.size)) {
                 val edge = row[i]

@@ -12,7 +12,7 @@ private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() e
 
 internal fun catalogFilms(rows: List<MovieRecord>, version: String, assets: AssetManager): List<Film> {
     fun read(name: String) = assets.open(name).bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
-    val stats = read("ml-1m.stats.json")
+    val stats = read(STATS_ASSET)
     val knownEdition = stats.getString("dataset").take(12) == version
     val votes = if (knownEdition) stats.getJSONObject("votes") else JSONObject()
     val facts = if (knownEdition) read("film-facts.json") else JSONObject()

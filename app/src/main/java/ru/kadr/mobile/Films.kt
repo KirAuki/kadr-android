@@ -18,14 +18,19 @@ data class Credit(val id: String, val name: String, val role: Role) {
     val roleLabel get() = role.label
 }
 
-/** [people] lists directors, writers and cast in credit order; [topics] are Wikidata subjects of the film. */
+/**
+ * [people] lists directors, writers and cast in credit order; [topics] are Wikidata subjects of the film.
+ * [votes] counts training ratings from the lowest grade up: 5 whole stars (ML-1M) or 10 half stars 0.5…5 (ML-32M).
+ */
 data class FilmFacts(val countries: List<String> = emptyList(), val minutes: Int? = null, val votes: List<Int> = emptyList(),
                      val people: List<Credit> = emptyList(), val topics: List<String> = emptyList()) {
     val directors get() = people.filter { it.role == Role.Director }
     val writers get() = people.filter { it.role == Role.Writer }
     val cast get() = people.filter { it.role == Role.Actor }
     val voteCount = votes.sum()
-    val average = if (voteCount > 0) votes.withIndex().sumOf { (index, count) -> (index + 1) * count }.toDouble() / voteCount else null
+    /** Value of the grade at [index] of [votes], in stars. */
+    fun grade(index: Int): Double = (index + 1) * 5.0 / votes.size
+    val average = if (voteCount > 0) votes.withIndex().sumOf { (index, count) -> grade(index) * count } / voteCount else null
 }
 
 val films = listOf(

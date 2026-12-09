@@ -78,7 +78,7 @@ private fun TabLabel(label: String, selected: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
-private fun CollectionRow(film: Film, rating: Int?, open: () -> Unit, action: @Composable () -> Unit) {
+private fun CollectionRow(film: Film, rating: Double?, open: () -> Unit, action: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -96,7 +96,7 @@ private fun CollectionRow(film: Film, rating: Int?, open: () -> Unit, action: @C
 
 /** Compact row for one-column layouts at large font sizes. */
 @Composable
-internal fun MovieRow(film: Film, rating: Int?, saved: Boolean, open: () -> Unit) {
+internal fun MovieRow(film: Film, rating: Double?, saved: Boolean, open: () -> Unit) {
     Surface(onClick = open, color = CardColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Poster(film, Modifier.size(64.dp, 80.dp))

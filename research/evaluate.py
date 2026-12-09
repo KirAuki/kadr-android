@@ -4,13 +4,15 @@ import csv
 import hashlib
 import json
 import math
+import os
 from collections import defaultdict
+from multiprocessing import Pool
 from pathlib import Path
 from statistics import mean
 
 LOCAL = Path("research/local")
 SIMILAR = Path("app/src/main/assets/film-similar.json")
-RANKING_VERSION = "kadr-rank-3"
+RANKING_VERSION = "kadr-rank-4"
 # Mirrors GENRE_WEIGHT, NEIGHBOR_WEIGHT and CONTENT_WEIGHT in Ranking.kt.
 WEIGHTS = {"genre": 0.5, "neighbors": 0.5, "content": 0.1}
 
@@ -30,7 +32,8 @@ def load_similar(known):
 
 class Reference:
     def __init__(self, data, similar=None):
-        self.genres = {i: g.split(" · ") for i, _, _, g, _ in data["movies"]}
+        # A film without genres (ML-32M "(no genres listed)", stored as "") stays in the catalogue but is never a candidate.
+        self.genres = {i: g.split(" · ") if g else [] for i, _, _, g, _ in data["movies"]}
         self.pop = {r[0]: r[4] for r in data["movies"]}
         self.order = sorted(self.pop, key=lambda i: (-self.pop[i], i))
         self.by_genre = defaultdict(list)
@@ -76,7 +79,7 @@ class Reference:
         for i in sources():
             if len(candidates) == cap:
                 break
-            if i not in seen and i not in candidates:
+            if i not in seen and i not in candidates and self.genres[i]:
                 candidates[i] = len(candidates)
 
         def accumulate(rows):
@@ -114,51 +117,87 @@ class Reference:
         return scored[:count], len(candidates)
 
 
+SCENARIO_MODES = {method: ("all", method) for method in ("popularity", "genre", "knn", "content")}
+SCENARIO_MODES["reference"] = ("all", "hybrid")
+SCENARIO_MODES.update({budget: (budget, "hybrid") for budget in ("economy", "fixed", "full", "adaptive")})
+_ref = None
+
+
+def _init(path):
+    global _ref
+    _ref = Reference(load_package(Path(path))[1])
+
+
+def load_package(path):
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    assert hashlib.sha256(envelope["payload"].encode()).hexdigest() == envelope["sha256"], path
+    return envelope["sha256"], json.loads(envelope["payload"])
+
+
+def scenarios(user, known):
+    """A user of the app can rate only films of its catalogue: last three ratings and the whole prefix inside it."""
+    history = [(i, r) for i, r in user["history"] if i in known]
+    return [history[-3:], history] if len(history) > 3 else [history]
+
+
+def _evaluate(user):
+    relevant = set(user["relevant"])
+    rows = []
+    for history in scenarios(user, _ref.pop):
+        for mode, (budget, method) in SCENARIO_MODES.items():
+            scored, c = _ref.rank(history, budget, method)
+            top = [i for i, _ in scored]
+            hits = [1 / math.log2(k + 2) for k, i in enumerate(top) if i in relevant]
+            ideal = sum(1 / math.log2(k + 2) for k in range(min(len(relevant), 10)))
+            rows.append((user["user"], mode, len(history), c, len(hits) / len(relevant), sum(hits) / ideal, top))
+    return rows
+
+
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument("--split",choices=["validation","test"],default="validation")
-    args=parser.parse_args()
-    envelope=json.loads((LOCAL/"ml-1m.kadr.json").read_text(encoding="utf-8"))
-    assert hashlib.sha256(envelope["payload"].encode()).hexdigest()==envelope["sha256"]
-    ref=Reference(json.loads(envelope["payload"]))
-    users=[u for u in json.loads((LOCAL/"evaluation.json").read_text()) if u["split"]==args.split and u["relevant"]]
-    modes = {method: ("all", method) for method in ("popularity", "genre", "knn", "content")}
-    modes["reference"] = ("all", "hybrid")
-    modes.update({budget: (budget, "hybrid") for budget in ("economy", "fixed", "full", "adaptive")})
-    metrics=defaultdict(list)
-    checks=[]
-    with (LOCAL/(args.split+"-runs.csv")).open("w",newline="",encoding="utf-8") as file:
-        writer=csv.writer(file)
-        writer.writerow(["profile","mode","history","candidates","recall10","ndcg10","top_ids","rank_version"])
+    """Shipped catalogue (research/local/ml-32m.kadr.json from prepare32.mjs) on held-out users; writes parity.json for Kotlin."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--split", choices=["validation", "test"], default="validation")
+    parser.add_argument("--users", type=int, default=2000, help="deterministic sample of held-out users; 0 = all")
+    parser.add_argument("--package", default=str(LOCAL / "ml-32m.kadr.json"))
+    parser.add_argument("--evaluation", default=str(LOCAL / "ml32m-stand" / "evaluation.json"))
+    args = parser.parse_args()
+    digest, data = load_package(Path(args.package))
+    ref = Reference(data)
+    users = [u for u in json.loads(Path(args.evaluation).read_text()) if u["split"] == args.split and u["relevant"]]
+    users.sort(key=lambda u: hashlib.sha256(f"kadr-sample/{u['user']}".encode()).hexdigest())
+    if args.users:
+        users = users[:args.users]
+    metrics = defaultdict(list)
+    with Pool(max(1, (os.cpu_count() or 2) - 1), initializer=_init, initargs=(args.package,)) as pool,             (LOCAL / (args.split + "-runs.csv")).open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["profile", "mode", "history", "candidates", "recall10", "ndcg10", "top_ids", "rank_version"])
+        for rows in pool.imap(_evaluate, users, chunksize=8):
+            for user, mode, length, c, recall, ndcg, top in rows:
+                metrics[mode].append((recall, ndcg, c))
+                writer.writerow([user, mode, length, c, recall, ndcg, "|".join(map(str, top)), RANKING_VERSION])
+    checks = []
+    if args.split == "validation":
+        # Half-star histories, including films without genres in the history, exercise the Kotlin port.
         for u in users:
-            # Short histories exercise both branches of the adaptive budget.
-            for history in (u["history"][-3:],u["history"]):
-                if len(history)==3 and len(u["history"])==3 and history is u["history"]:
-                    continue
-                relevant=set(u["relevant"])
-                for mode, (budget, method) in modes.items():
-                    scored, c = ref.rank(history, budget, method)
-                    top = [i for i, _ in scored]
-                    hits=[1/math.log2(k+2) for k,i in enumerate(top) if i in relevant]
-                    recall=len(hits)/len(relevant)
-                    ndcg=sum(hits)/sum(1/math.log2(k+2) for k in range(min(len(relevant),10)))
-                    metrics[mode].append((recall,ndcg,c))
-                    writer.writerow([u["user"],mode,len(history),c,recall,ndcg,"|".join(map(str,top)),RANKING_VERSION])
-                if args.split == "validation" and len(checks) < 12:
-                    runs = []
-                    for enum_budget, budget in (("Auto", "adaptive"), ("Economy", "economy"), ("Full", "full")):
-                        for enum_method, method in (("Hybrid", "hybrid"), ("Genre", "genre"), ("Neighbors", "knn"),
-                                                    ("Content", "content"), ("Popularity", "popularity")):
-                            scored, count = ref.rank(history, budget, method)
-                            runs.append({"mode": enum_budget, "method": enum_method, "top": scored, "candidates": count})
-                    checks.append({"rank_version": RANKING_VERSION, "history": history, "runs": runs})
-    summary={m:dict(recall10=mean(x[0] for x in v),ndcg10=mean(x[1] for x in v),candidates=mean(x[2] for x in v)) for m,v in metrics.items()}
-    (LOCAL/(args.split+"-summary.json")).write_text(json.dumps({"dataset":envelope["sha256"],"rank_version":RANKING_VERSION,
-        "content_edges":json.loads(SIMILAR.read_text(encoding="utf-8"))["version"] if SIMILAR.exists() else None,"profiles":len(users),"metrics":summary},indent=2))
-    if args.split=="validation":
-        (LOCAL/"parity.json").write_text(json.dumps(checks))
-    print(args.split,len(users),json.dumps(summary))
+            for history in scenarios(u, ref.pop):
+                if len(checks) == 12:
+                    break
+                runs = []
+                for enum_budget, budget in (("Auto", "adaptive"), ("Economy", "economy"), ("Full", "full")):
+                    for enum_method, method in (("Hybrid", "hybrid"), ("Genre", "genre"), ("Neighbors", "knn"),
+                                                ("Content", "content"), ("Popularity", "popularity")):
+                        scored, count = ref.rank(history, budget, method)
+                        runs.append({"mode": enum_budget, "method": enum_method, "top": scored, "candidates": count})
+                checks.append({"rank_version": RANKING_VERSION, "history": history, "runs": runs})
+        (LOCAL / "parity.json").write_text(json.dumps(checks))
+    summary = {m: dict(recall10=mean(x[0] for x in v), ndcg10=mean(x[1] for x in v), candidates=mean(x[2] for x in v))
+               for m, v in metrics.items()}
+    (LOCAL / (args.split + "-summary.json")).write_text(json.dumps({
+        "dataset": digest, "rank_version": RANKING_VERSION, "min_ratings": data.get("minRatings"),
+        "content_edges": json.loads(SIMILAR.read_text(encoding="utf-8"))["version"] if SIMILAR.exists() else None,
+        "profiles": len(users), "metrics": summary}, indent=2))
+    print(args.split, len(users), json.dumps(summary))
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()

@@ -71,9 +71,14 @@ class DiscoveryDeviceTest {
             tap("Оценки · 1")
             ui.onNodeWithContentDescription("Изменить оценку «История игрушек»").performClick()
             inSheet("5 — очень понравилось").assertExists()
-            ui.onNode(hasContentDescription("Оценка 4 из 5") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performClick()
+            val four = ui.onNode(hasContentDescription("Оценка 4 из 5") and hasAnyAncestor(hasTestTag(SHEET_TAG)))
+            four.performClick()
+            inSheet("4 — понравилось").assertExists()
+            // A second tap on the same star gives the half below it.
+            four.performClick()
+            inSheet("3,5 — неплохо").assertExists()
             inSheet("Сохранить оценку").performScrollTo().performClick()
-            ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("Ваша оценка: 4 из 5").fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("Ваша оценка: 3,5 из 5").fetchSemanticsNodes().isNotEmpty() }
             tap("Каталог")
             ui.onNodeWithContentDescription("Фильтры").performClick()
             inSheet("Триллер").performScrollTo().performClick()
@@ -84,7 +89,7 @@ class DiscoveryDeviceTest {
             inSheet("От").performScrollTo().performTextReplacement("1995")
             inSheet("До").performScrollTo().performTextReplacement("1995")
             inSheet("Показать").performScrollTo().performClick()
-            await("Найдено: 43")
+            await("Найдено: 45")
             ui.onNodeWithContentDescription("Фильтры, активных: 2").assertExists()
             scenario.close()
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -115,7 +120,8 @@ class DiscoveryDeviceTest {
             await("Ваш вечер.")
             tap("Каталог")
             await("Найдите свой фильм")
-            ui.onNodeWithText("Найдено: 3883").assertExists()
+            val size = InstrumentationRegistry.getInstrumentation().targetContext.assets.open(CATALOG_ASSET).use(::readCatalog).movies.size
+            ui.onNodeWithText("Найдено: $size").assertExists()
             tap("Настройки")
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Стенд исследования"))
             tap("Стенд исследования")
@@ -162,7 +168,7 @@ class DiscoveryDeviceTest {
             db.catalog().clearSetting("intro")
             db.catalog().put(Setting("active", "demo"))
             db.catalog().put(Setting("welcome", "true"))
-            db.catalog().put(Personal(3, true, 5))
+            db.catalog().put(Personal(3, true, 5.0))
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             await("Побег из Шоушенка", 45000)

@@ -41,15 +41,15 @@ internal fun KadrSheet(close: () -> Unit, content: @Composable ColumnScope.() ->
 
 /**
  * Screen 07. Saving is guarded against repeated taps; a storage error keeps the sheet and the chosen score.
- * [save] receives 1–5, or 0 to delete the rating.
+ * [save] receives 0.5–5 in half stars, or 0 to delete the rating.
  */
 @Composable
-internal fun RatingSheet(film: Film, current: Int?, dismiss: () -> Unit, save: suspend (Int) -> Unit) {
-    var score by rememberSaveable(film.id) { mutableIntStateOf(current ?: 0) }
+internal fun RatingSheet(film: Film, current: Double?, dismiss: () -> Unit, save: suspend (Double) -> Unit) {
+    var score by rememberSaveable(film.id) { mutableDoubleStateOf(current ?: 0.0) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun commit(value: Int) {
+    fun commit(value: Double) {
         if (saving) return
         saving = true; failed = false
         scope.launch {
@@ -69,13 +69,15 @@ internal fun RatingSheet(film: Film, current: Int?, dismiss: () -> Unit, save: s
             }
         }
         StarPicker(score, { score = it }, Modifier.fillMaxWidth(), enabled = !saving)
-        Text(ratingLabels[score], Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        Text(ratingLabel(score), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             textAlign = TextAlign.Center, color = TextMuted)
+        Text("Нажмите на звезду ещё раз, чтобы поставить половину.", Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center, color = TextMuted, style = MaterialTheme.typography.bodySmall)
         if (failed) Text("Не удалось сохранить оценку. Выбор сохранён, попробуйте ещё раз.",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         PrimaryButton(if (saving) "Сохраняем…" else "Сохранить оценку", { commit(score) }, Modifier.fillMaxWidth(),
-            enabled = score > 0 && !saving)
-        if (current != null) TextButton({ commit(0) }, Modifier.align(Alignment.CenterHorizontally), enabled = !saving) {
+            enabled = score > 0.0 && !saving)
+        if (current != null) TextButton({ commit(0.0) }, Modifier.align(Alignment.CenterHorizontally), enabled = !saving) {
             Text("Удалить оценку", color = Danger)
         }
     }
@@ -140,7 +142,7 @@ private fun YearField(label: String, value: String, isError: Boolean, modifier: 
  * contribution was positive, the neighbour block when a liked film supplied similarity, popularity otherwise.
  */
 @Composable
-internal fun Explanation(pick: Pick, basis: Film?, basisRating: Int?, close: () -> Unit, open: (Int) -> Unit) {
+internal fun Explanation(pick: Pick, basis: Film?, basisRating: Double?, close: () -> Unit, open: (Int) -> Unit) {
     KadrSheet(close) {
         SheetHeader("Почему этот фильм?", close)
         Text(pick.film.title, color = TextMuted, style = MaterialTheme.typography.bodyLarge)
@@ -164,7 +166,7 @@ internal fun Explanation(pick: Pick, basis: Film?, basisRating: Int?, close: () 
         }
         if (basis != null) Panel {
             Text("Основание", color = Lavender, fontWeight = FontWeight.Bold)
-            Text("«${basis.title}»" + (basisRating?.let { " · ваша оценка: $it" } ?: ""))
+            Text("«${basis.title}»" + (basisRating?.let { " · ваша оценка: ${formatStars(it)}" } ?: ""))
             TextButton({ open(basis.id) }, contentPadding = PaddingValues(0.dp)) { Text("Открыть фильм →") }
         }
         PrimaryButton("Понятно", close, Modifier.fillMaxWidth())

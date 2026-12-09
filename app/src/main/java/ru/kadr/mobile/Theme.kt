@@ -15,12 +15,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -156,33 +160,69 @@ internal fun EmptyState(@DrawableRes icon: Int, title: String, text: String, act
     }
 }
 
-/** Read-only stars, e.g. «★★★★ · 4 из 5». */
+/** A rating in Russian notation: 4 → «4», 3.5 → «3,5». */
+internal fun formatStars(rating: Double): String =
+    if (rating % 1.0 == 0.0) rating.toInt().toString() else rating.toString().replace('.', ',')
+
+/** Star [n] (1…5) filled for [rating]: whole, the left half, or not at all. */
 @Composable
-internal fun StarLine(rating: Int) {
-    Row(Modifier.clearAndSetSemantics { contentDescription = "Ваша оценка: $rating из 5" },
-        verticalAlignment = Alignment.CenterVertically) {
-        repeat(5) { Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = if (it < rating) Lime else StarOff) }
-        Text("  ·  $rating из 5", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+private fun RatingStar(n: Int, rating: Double, size: Int) {
+    Box {
+        Icon(Icons.Default.Star, null, Modifier.size(size.dp), tint = if (n <= rating) Lime else StarOff)
+        if (n - 0.5 == rating) Icon(Icons.Default.Star, null, Modifier.size(size.dp).drawWithContent {
+            clipRect(right = this.size.width / 2) { this@drawWithContent.drawContent() }
+        }, tint = Lime)
     }
 }
 
-/** Interactive 1–5 stars. Each star is a separate radio-like control for screen readers. */
+/** Read-only stars, e.g. «★★★★½ · 4,5 из 5». */
 @Composable
-internal fun StarPicker(score: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, starSize: Int = 40,
+internal fun StarLine(rating: Double) {
+    Row(Modifier.clearAndSetSemantics { contentDescription = "Ваша оценка: ${formatStars(rating)} из 5" },
+        verticalAlignment = Alignment.CenterVertically) {
+        for (n in 1..5) RatingStar(n, rating, 14)
+        Text("  ·  ${formatStars(rating)} из 5", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+    }
+}
+
+/**
+ * Interactive stars in half steps. A tap on star n gives n; a second tap on the same star gives n − ½, a third gives
+ * n again. Each star stays one 48 dp target, a separate radio-like control for screen readers.
+ */
+@Composable
+internal fun StarPicker(score: Double, onPick: (Double) -> Unit, modifier: Modifier = Modifier, starSize: Int = 40,
                         enabled: Boolean = true, describe: (Int) -> String = { "Оценка $it из 5" }) {
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
         for (n in 1..5) {
+            val half = n - 0.5
+            val selected = score == n.toDouble() || score == half
+            fun pick() = onPick(if (score == n.toDouble()) half else n.toDouble())
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                .selectable(n == score, enabled = enabled, role = Role.RadioButton, onClick = { onPick(n) })
-                .semantics { contentDescription = describe(n) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Star, null, Modifier.size(starSize.dp), tint = if (n <= score) Lime else StarOff)
+                .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = ::pick)
+                .semantics {
+                    contentDescription = describe(n)
+                    if (score == half) stateDescription = "выбрано ${formatStars(half)}"
+                    onClick(label = if (score == n.toDouble()) "поставить ${formatStars(half)}" else "поставить $n") { pick(); true }
+                }, contentAlignment = Alignment.Center) {
+                RatingStar(n, score, starSize)
             }
         }
     }
 }
 
-internal val ratingLabels = listOf("Выберите оценку", "1 — не понравилось", "2 — скорее не понравилось", "3 — нормально",
-    "4 — понравилось", "5 — очень понравилось")
+/** What a rating means for the selection: below 3 lowers similar films, 3 is neutral, above 3 raises them. */
+internal fun ratingLabel(score: Double): String = when {
+    score == 0.0 -> "Выберите оценку"
+    else -> formatStars(score) + " — " + when {
+        score <= 1.0 -> "не понравилось"
+        score <= 2.0 -> "скорее не понравилось"
+        score < 3.0 -> "так себе"
+        score == 3.0 -> "нормально"
+        score < 4.0 -> "неплохо"
+        score < 4.5 -> "понравилось"
+        else -> "очень понравилось"
+    }
+}
 
 /** Russian plural: plural(3883, "фильм", "фильма", "фильмов"). */
 internal fun plural(n: Int, one: String, few: String, many: String): String {

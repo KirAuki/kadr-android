@@ -11,10 +11,10 @@ data class MovieRecord(@PrimaryKey val id: Int, val title: String, val year: Int
 data class Neighbor(val source: Int, val position: Int, val target: Int, val similarity: Double)
 /**
  * One row per film: the unique rating, watchlist entry and «Не интересно» mark of the single local profile.
- * Times are epoch millis, 0 = unset.
+ * [rating] is 0.5…5 in half stars, 0 = not rated. Times are epoch millis, 0 = unset.
  */
 @Entity(tableName = "personal")
-data class Personal(@PrimaryKey val id: Int, val saved: Boolean = false, val rating: Int = 0,
+data class Personal(@PrimaryKey val id: Int, val saved: Boolean = false, val rating: Double = 0.0,
                     @ColumnInfo(defaultValue = "0") val ratedAt: Long = 0,
                     @ColumnInfo(defaultValue = "0") val savedAt: Long = 0,
                     @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
@@ -65,8 +65,21 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** Version 4 stores half-star ratings: SQLite cannot change a column type, so the table is rebuilt. */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE personal_new (id INTEGER NOT NULL PRIMARY KEY, saved INTEGER NOT NULL, rating REAL NOT NULL, " +
+            "ratedAt INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, " +
+            "hiddenAt INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("INSERT INTO personal_new (id, saved, rating, ratedAt, savedAt, hidden, hiddenAt) " +
+            "SELECT id, saved, rating, ratedAt, savedAt, hidden, hiddenAt FROM personal")
+        db.execSQL("DROP TABLE personal")
+        db.execSQL("ALTER TABLE personal_new RENAME TO personal")
+    }
+}
+
 @Database(entities = [MovieRecord::class, Neighbor::class, Personal::class, Setting::class, FavoritePerson::class],
-    version = 3, exportSchema = false)
+    version = 4, exportSchema = false)
 abstract class CatalogDatabase : RoomDatabase() {
     abstract fun catalog(): CatalogDao
     companion object {
@@ -74,7 +87,7 @@ abstract class CatalogDatabase : RoomDatabase() {
         internal fun builder(context: Context, name: String) =
             Room.databaseBuilder(context.applicationContext, CatalogDatabase::class.java, name)
                 .createFromAsset("catalog.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun open(context: Context): CatalogDatabase = instance ?: synchronized(this) {
             instance ?: builder(context, "kadr.db").build().also { instance = it }

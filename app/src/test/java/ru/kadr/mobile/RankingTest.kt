@@ -11,30 +11,30 @@ class RankingTest {
 
     @Test fun demoUsesRealEvidenceAndExcludesRatedFilms() {
         val index = FilmIndex(films,emptyMap(),films.associate { it.id to 1.0/it.id })
-        val result = rank(index,mapOf(3 to 5),true,Mode.Auto)
+        val result = rank(index,mapOf(3 to 5.0),true,Mode.Auto)
         assertEquals(8,result.picks.first().film.id)
         assertEquals(3,result.picks.first().source)
         assertFalse(result.picks.any { it.film.id == 3 })
-        assertEquals(1,rank(index,mapOf(3 to 5),false,Mode.Auto).picks.first().film.id)
+        assertEquals(1,rank(index,mapOf(3 to 5.0),false,Mode.Auto).picks.first().film.id)
     }
 
     @Test fun similarityStrengthAndNegativeRatingsAffectScores() {
         val index = FilmIndex((1..4).map(::movie), mapOf(1 to listOf(
             Neighbor(1, 0, 3, 0.9), Neighbor(1, 1, 2, 0.1)
         )), (1..4).associateWith { 0.6 })
-        fun picks(rating: Int, method: Method) = rank(index, mapOf(1 to rating), true, Mode.Auto, method).picks
-        // kadr-rank-3: Σ(rating − 3)·similarity, divided by the largest positive sum in the pool.
-        val liked = picks(5, Method.Neighbors)
+        fun picks(rating: Double, method: Method) = rank(index, mapOf(1 to rating), true, Mode.Auto, method).picks
+        // kadr-rank-3/4: Σ(rating − 3)·similarity, divided by the largest positive sum in the pool.
+        val liked = picks(5.0, Method.Neighbors)
         assertEquals(listOf(3, 2, 4), liked.map { it.film.id })
         assertEquals(1.0, liked.first().score, 1e-12)
         assertEquals(0.2 / 1.8, liked[1].score, 1e-12)
         assertEquals(1, liked.first().source)
-        val disliked = picks(1, Method.Neighbors)
+        val disliked = picks(1.0, Method.Neighbors)
         assertEquals(listOf(4, 2, 3), disliked.map { it.film.id })
         assertEquals(-1.8, disliked.last().score, 1e-12)
         assertTrue(disliked.all { it.source == null })
         // Every film is a drama, so the genre component is 1 for all of them.
-        val hybrid = picks(5, Method.Hybrid)
+        val hybrid = picks(5.0, Method.Hybrid)
         assertEquals((GENRE_WEIGHT + NEIGHBOR_WEIGHT) / (GENRE_WEIGHT + NEIGHBOR_WEIGHT), hybrid.first().score, 1e-12)
         assertEquals(GENRE_WEIGHT / (GENRE_WEIGHT + NEIGHBOR_WEIGHT), hybrid.last().score, 1e-12)
     }
@@ -43,7 +43,7 @@ class RankingTest {
         val catalog = listOf(Film(1, "Liked", 2000, "Drama", 0, ""), Film(2, "Close", 2000, "Comedy", 0, ""),
             Film(3, "Same genre", 2000, "Drama", 0, ""), Film(4, "Other", 2000, "Horror", 0, ""))
         val index = FilmIndex(catalog, mapOf(1 to listOf(Neighbor(1, 0, 2, 0.8))), (1..4).associateWith { 0.5 })
-        val picks = rank(index, mapOf(1 to 5), true, Mode.Auto).picks.associateBy { it.film.id }
+        val picks = rank(index, mapOf(1 to 5.0), true, Mode.Auto).picks.associateBy { it.film.id }
         assertEquals(1, picks.getValue(2).similarTo)
         assertNull(picks.getValue(2).genre)
         assertEquals("Drama", picks.getValue(3).genre)
@@ -59,16 +59,16 @@ class RankingTest {
 
     @Test fun coldNeutralDisabledAndExhaustedProfiles() {
         val index = FilmIndex((1..12).map(::movie), emptyMap(), (1..12).associateWith { if (it >= 5) 0.8 else 0.4 })
-        val neutral = mapOf(1 to 3, 99 to 5)
+        val neutral = mapOf(1 to 3.0, 99 to 5.0)
         val ranking = rank(index, neutral, true, Mode.Auto)
         assertEquals(1, ranking.history)
         assertEquals(10, ranking.picks.size)
         assertEquals(listOf(5, 6, 7, 8, 9, 10, 11, 12, 2, 3), ranking.picks.map { it.film.id })
         assertTrue(ranking.picks.all { it.source == null })
-        assertEquals(ranking.picks, rank(index, mapOf(1 to 5), false, Mode.Full).picks)
-        assertEquals(100, rank(index, (1..4).associateWith { 4 }, true, Mode.Auto).limit)
-        assertEquals(300, rank(index, (1..5).associateWith { 4 }, true, Mode.Auto).limit)
-        val empty = rank(index, (1..12).associateWith { 3 }, true, Mode.Auto)
+        assertEquals(ranking.picks, rank(index, mapOf(1 to 5.0), false, Mode.Full).picks)
+        assertEquals(100, rank(index, (1..4).associateWith { 4.0 }, true, Mode.Auto).limit)
+        assertEquals(300, rank(index, (1..5).associateWith { 4.0 }, true, Mode.Auto).limit)
+        val empty = rank(index, (1..12).associateWith { 3.0 }, true, Mode.Auto)
         assertEquals(0, empty.candidates)
         assertTrue(empty.picks.isEmpty())
     }
@@ -80,22 +80,22 @@ class RankingTest {
         } }
         val ids = sources.toList() + rows.values.flatten().map { it.target }
         val index = FilmIndex(ids.map(::movie), rows, ids.associateWith { 0.4 })
-        val result = rank(index, sources.associateWith { 5 }, true, Mode.Economy, Method.Neighbors)
+        val result = rank(index, sources.associateWith { 5.0 }, true, Mode.Economy, Method.Neighbors)
         assertEquals(100, result.candidates)
         assertEquals(1100, result.picks.first().film.id)
         assertEquals(11, result.picks.first().source)
-        assertEquals(result.picks, rank(index, sources.reversed().associateWith { 5 }, true, Mode.Economy, Method.Neighbors).picks)
+        assertEquals(result.picks, rank(index, sources.reversed().associateWith { 5.0 }, true, Mode.Economy, Method.Neighbors).picks)
     }
 
     @Test fun pagesExtendTheSameOrderUntilThePoolIsExhausted() {
         val index = FilmIndex((1..40).map(::movie), mapOf(1 to (2..40).mapIndexed { p, t -> Neighbor(1, p, t, 1.0 / t) }),
             (1..40).associateWith { 0.5 })
-        val first = rank(index, mapOf(1 to 5), true, Mode.Economy)
-        val two = rank(index, mapOf(1 to 5), true, Mode.Economy, count = 2 * PAGE_SIZE)
+        val first = rank(index, mapOf(1 to 5.0), true, Mode.Economy)
+        val two = rank(index, mapOf(1 to 5.0), true, Mode.Economy, count = 2 * PAGE_SIZE)
         assertEquals(first.picks, two.picks.take(PAGE_SIZE))
         assertEquals(2 * PAGE_SIZE, two.picks.size)
         assertFalse(two.exhausted)
-        val all = rank(index, mapOf(1 to 5), true, Mode.Economy, count = 10 * PAGE_SIZE)
+        val all = rank(index, mapOf(1 to 5.0), true, Mode.Economy, count = 10 * PAGE_SIZE)
         assertEquals(39, all.picks.size)
         assertTrue(all.exhausted)
     }
@@ -104,12 +104,12 @@ class RankingTest {
         val catalog = listOf(Film(1, "Liked", 2000, "Drama", 0, ""), Film(2, "Same plot", 2000, "Comedy", 0, ""),
             Film(3, "Other", 2000, "Comedy", 0, ""))
         val index = FilmIndex(catalog, emptyMap(), (1..3).associateWith { 0.5 }, mapOf(1 to listOf(Neighbor(1, 0, 2, 0.7))))
-        val picks = rank(index, mapOf(1 to 5), true, Mode.Auto, Method.Content).picks
+        val picks = rank(index, mapOf(1 to 5.0), true, Mode.Auto, Method.Content).picks
         assertEquals(listOf(2, 3), picks.map { it.film.id })
         assertEquals(1, picks.first().alike)
         assertNull(picks.first().similarTo)
         assertEquals("Сюжет и люди как в «Liked»", shortReason(picks.first()) { index.byId[it]?.title })
-        assertTrue(rank(index, mapOf(1 to 5), true, Mode.Auto, Method.Neighbors).picks.none { it.alike != null })
+        assertTrue(rank(index, mapOf(1 to 5.0), true, Mode.Auto, Method.Neighbors).picks.none { it.alike != null })
     }
 
     @Test fun favouritePeopleLiftTheirFilmsOnlyInTheHybrid() {
@@ -128,15 +128,47 @@ class RankingTest {
 
     @Test fun notInterestedCountsAsAMildDislikeAndLeavesTheSelection() {
         val index = FilmIndex((1..5).map(::movie), emptyMap(), (1..5).associateWith { 0.5 })
-        val lib = Library(index, emptySet(), mapOf(1 to 5), true, Mode.Auto, "v", hiddenOrder = listOf(2, 1, 99))
-        assertEquals(mapOf(1 to 5, 2 to 2), lib.rankingHistory)
+        val lib = Library(index, emptySet(), mapOf(1 to 5.0), true, Mode.Auto, "v", hiddenOrder = listOf(2, 1, 99))
+        assertEquals(mapOf(1 to 5.0, 2 to 2.0), lib.rankingHistory)
         assertTrue(rank(index, lib.rankingHistory, true, Mode.Auto).picks.none { it.film.id == 2 })
+    }
+
+    @Test fun halfStarsCountByTheirDistanceFromThree() {
+        val index = FilmIndex((1..4).map(::movie), mapOf(1 to listOf(Neighbor(1, 0, 3, 0.5)), 2 to listOf(Neighbor(2, 0, 3, 0.5))),
+            (1..4).associateWith { 0.5 })
+        // 3.5 is a mild like: its neighbour gets half the evidence of a 4, and the film is a source of candidates.
+        val mild = rank(index, mapOf(1 to 3.5), true, Mode.Auto, Method.Neighbors)
+        assertEquals(3, mild.picks.first().film.id)
+        assertEquals(1, mild.picks.first().similarTo)
+        val both = rank(index, mapOf(1 to 3.5, 2 to 2.5), true, Mode.Auto, Method.Neighbors)
+        // +0.5·0.5 − 0.5·0.5 = 0: the like and the dislike cancel out.
+        assertEquals(0.0, both.picks.single { it.film.id == 3 }.score, 1e-12)
+        assertEquals(4.5, halfStars(4.4), 0.0)
+        assertEquals(0.5, halfStars(0.3), 0.0)
+        assertEquals(0.0, halfStars(-1.0), 0.0)
+        assertEquals(5.0, halfStars(7.0), 0.0)
+    }
+
+    @Test fun filmsWithoutGenresAreNeverRecommended() {
+        val catalog = listOf(Film(1, "Liked", 2000, "Drama", 0, ""), Film(2, "No genre", 2000, "", 0, ""),
+            Film(3, "Drama", 2000, "Drama", 0, ""))
+        val index = FilmIndex(catalog, mapOf(1 to listOf(Neighbor(1, 0, 2, 0.9), Neighbor(1, 1, 3, 0.1))),
+            mapOf(1 to 0.5, 2 to 0.99, 3 to 0.1))
+        assertEquals(emptyList<String>(), index.genres.getValue(2))
+        for (method in Method.entries) for (mode in Mode.entries) {
+            val picks = rank(index, mapOf(1 to 5.0), true, mode, method).picks
+            assertTrue("$mode / $method", picks.none { it.film.id == 2 })
+        }
+        assertTrue(rank(index, emptyMap(), false, Mode.Full).picks.none { it.film.id == 2 })
+        // As a rated film it still supplies its neighbours.
+        val index2 = FilmIndex(catalog, mapOf(2 to listOf(Neighbor(2, 0, 3, 0.4))), mapOf(1 to 0.9, 2 to 0.5, 3 to 0.1))
+        assertEquals(3, rank(index2, mapOf(2 to 5.0), true, Mode.Auto, Method.Neighbors).picks.first().film.id)
     }
 
     @Test fun realPackageMatchesIndependentPythonReference() {
         val local = listOf(File("../research/local"),File("research/local")).firstOrNull { File(it,"parity.json").isFile }
-        assumeTrue("Run research/prepare.mjs and research/evaluate.py first",local != null)
-        val pack = File(local,"ml-1m.kadr.json").inputStream().use(::readCatalog)
+        assumeTrue("Run research/prepare32.mjs and research/evaluate.py first",local != null)
+        val pack = File(local, CATALOG_ASSET).inputStream().use(::readCatalog)
         val known = pack.movies.mapTo(HashSet()) { it.id }
         val similar = listOf(File("src/main/assets/film-similar.json"), File("app/src/main/assets/film-similar.json"))
             .firstOrNull { it.isFile }?.inputStream()?.use { parseSimilar(it, known) }.orEmpty()
@@ -150,7 +182,7 @@ class RankingTest {
             val h=row.getJSONArray("history")
             val history=(0 until h.length()).associate {
                 val pair=h.getJSONArray(it)
-                (pair.getInt(0)+IMPORT_OFFSET) to pair.getInt(1)
+                (pair.getInt(0)+IMPORT_OFFSET) to pair.getDouble(1)
             }
             val runs = row.getJSONArray("runs")
             assertEquals(Mode.entries.size * Method.entries.size, runs.length())

@@ -23,11 +23,12 @@ private enum class GenreArt(val key: String, val label: String, @DrawableRes val
     Western("Western", "Вестерн", R.drawable.art_western);
 
     companion object {
-        val byKey = entries.associateBy { it.key }
+        /** ML-32M renamed «Children's» to «Children». */
+        val byKey = entries.associateBy { it.key } + ("Children" to Children)
     }
 }
 
-internal fun genreLabel(key: String) = GenreArt.byKey[key]?.label ?: key
+internal fun genreLabel(key: String) = GenreArt.byKey[key]?.label ?: if (key == "IMAX") "IMAX" else key
 
 @DrawableRes
 internal fun posterResource(film: Film): Int {
@@ -46,5 +47,5 @@ private fun Film.artGenre(): GenreArt? {
 internal fun Film.metadata(compact: Boolean = false): String {
     val labels = if (compact) listOf(artGenre()?.label ?: genreLabel(genre.substringBefore(" · ")))
                  else genre.split(" · ").map(::genreLabel)
-    return (listOfNotNull(year.takeIf { it > 0 }?.toString()) + labels).joinToString(" · ")
+    return (listOfNotNull(year.takeIf { it > 0 }?.toString()) + labels).filter { it.isNotBlank() }.joinToString(" · ")
 }

@@ -45,7 +45,7 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
             SettingsRow("Скрытые из подборки", value = lib.hiddenOrder.size.toString(), onClick = actions.hidden) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMain)
             }
-            SettingsRow("Каталог", value = "MovieLens 1M · " + plural(lib.index.catalog.size, "фильм", "фильма", "фильмов"))
+            SettingsRow("Каталог", value = "MovieLens 32M · " + plural(lib.index.catalog.size, "фильм", "фильма", "фильмов"))
             SettingsRow("Сбросить оценки и коллекцию", color = Danger, onClick = actions.reset) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Danger)
             }
@@ -68,7 +68,7 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
         }
     }
     item {
-        Text("Кадр ${BuildConfig.VERSION_NAME} · MovieLens 1M · Wikidata (CC0) · Википедия (CC BY-SA 4.0)",
+        Text("Кадр ${BuildConfig.VERSION_NAME} · MovieLens 32M (GroupLens) · Wikidata (CC0) · Википедия (CC BY-SA 4.0)",
             style = MaterialTheme.typography.bodySmall, color = TextMuted)
     }
 }

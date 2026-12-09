@@ -72,7 +72,7 @@ internal fun WelcomeScreen(lib: Library, pickFilms: () -> Unit, browse: () -> Un
  * A failed write keeps the chosen stars on the card and asks to tap again.
  */
 @Composable
-internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save: suspend (Int, Int) -> Unit) {
+internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save: suspend (Int, Double) -> Unit) {
     val starters = remember(lib.index) {
         val highlights = listOf(1, 2571, 318, 2, 858, 1270, 480, 356, 2019, 904, 260, 296, 50, 3114, 589, 1097)
             .mapNotNull { lib.index.byId[IMPORT_OFFSET + it] }
@@ -83,10 +83,10 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
         val search = query.trim().lowercase().replace('ё', 'е')
         if (search.isEmpty()) starters else lib.index.catalog.filter { it.searchableTitle.contains(search) }.take(40)
     }
-    val drafts = remember { mutableStateMapOf<Int, Int>() }
+    val drafts = remember { mutableStateMapOf<Int, Double>() }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun rate(id: Int, score: Int) {
+    fun rate(id: Int, score: Double) {
         drafts[id] = score
         failed = false
         scope.launch {
@@ -123,7 +123,7 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
                 Text("Ничего не найдено. Попробуйте другое название.", color = TextMuted)
             }
             items(films, key = { it.id }) { film ->
-                StarterCard(film, drafts[film.id] ?: lib.ratings[film.id] ?: 0) { rate(film.id, it) }
+                StarterCard(film, drafts[film.id] ?: lib.ratings[film.id] ?: 0.0) { rate(film.id, it) }
             }
         }
         Column(Modifier.fillMaxWidth().background(Ink).padding(horizontal = ScreenPadding, vertical = 8.dp)) {
@@ -135,7 +135,7 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
 }
 
 @Composable
-private fun StarterCard(film: Film, score: Int, rate: (Int) -> Unit) {
+private fun StarterCard(film: Film, score: Double, rate: (Double) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Poster(film, Modifier.fillMaxWidth().aspectRatio(0.82f))
         TileTitle(film.title)

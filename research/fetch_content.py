@@ -111,6 +111,12 @@ def items(kind, keys, fetch, batch=50):
     return out
 
 
+def stored(kind, key):
+    """The cached value of one item, or None: lets a caller read articles one at a time instead of all at once."""
+    path = item_path(kind, key)
+    return json.loads(path.read_bytes())["value"] if path.exists() else None
+
+
 def labels(ids):
     """Russian and English labels, 50 entities per wbgetentities call; returns {qid: {"labels": ...}}."""
     out = {}

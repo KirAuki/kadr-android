@@ -139,8 +139,11 @@ def plain(wikitext):
     return "\n".join(lines)
 
 
-def article_texts(films):
-    return {key: plain(text) for key, text in source.all_wikitexts(films).items()}
+def article(site, links):
+    """Plain text of the film's article in [site] Wikipedia, read from the item cache only when needed."""
+    link = links.get(site + "wiki")
+    text = source.stored(site + "wiki", link["title"]) if link else None
+    return plain(text) if text else ""
 
 
 def words(text):
@@ -162,20 +165,23 @@ def tfidf(docs):
     return out
 
 
-def cosine_neighbors(vectors):
-    postings = defaultdict(list)
+def postings(vectors):
+    out = defaultdict(list)
     for i, vector in vectors.items():
         for f, v in vector.items():
-            postings[f].append((i, v))
-    out = {}
-    for i, vector in vectors.items():
-        scores = defaultdict(float)
-        for f, v in vector.items():
-            for j, w in postings[f]:
-                if j != i:
-                    scores[j] += v * w
-        out[i] = scores
+            out[f].append((i, v))
     return out
+
+
+def cosine_scores(i, vector, index):
+    """Cosine of film [i] with every film sharing a feature. Scores of one film at a time: keeping them for all films
+    of a 28k catalogue took over 40 GB."""
+    scores = defaultdict(float)
+    for f, v in vector.items():
+        for j, w in index[f]:
+            if j != i:
+                scores[j] += v * w
+    return scores
 
 
 def main():
@@ -186,7 +192,6 @@ def main():
     by_qid = {f["qid"]: int(i) for i, f in facts.items() if "qid" in f}
     films = source.film_entities(out_dir / "film-facts.json")
     names = source.people_labels(films)
-    texts = article_texts(films)
 
     plots, text_docs, people_docs, meta_docs = {}, {}, {}, {}
     for qid, entity in films.items():
@@ -212,15 +217,15 @@ def main():
         links = entity.get("sitelinks", {})
         if "ru" not in fact and "ruwiki" in links:
             fact["ru"] = RU_TITLE_SUFFIX.sub("", links["ruwiki"]["title"])
-        ru =texts.get(("ru", links["ruwiki"]["title"]), "") if "ruwiki" in links else ""
-        en = texts.get(("en", links["enwiki"]["title"]), "") if "enwiki" in links else ""
+        ru, en = article("ru", links), article("en", links)
         ru_plot, en_plot = section(ru, PLOT_HEADINGS["ru"]), section(en, PLOT_HEADINGS["en"])
+        # Only the shortened text is kept; shorten() leaves a text within the limit unchanged.
         if len(ru_plot) >= 200:
-            plots[movie] = ("ru", ru_plot)
+            plots[movie] = ("ru", shorten(ru_plot))
         elif len(en_plot) >= 200:
-            plots[movie] = ("en", en_plot)
+            plots[movie] = ("en", shorten(en_plot))
         elif len(lead(ru)) >= 150:
-            plots[movie] = ("ru", lead(ru).split("\n")[0])
+            plots[movie] = ("ru", shorten(lead(ru).split("\n")[0]))
         text = en_plot or lead(en)
         if text:
             text_docs[movie] = Counter(words(text))
@@ -237,13 +242,16 @@ def main():
                 meta["t:" + item] += w
         meta_docs[movie] = meta
 
-    channels = {"text": cosine_neighbors(tfidf(text_docs)), "people": cosine_neighbors(tfidf(people_docs)),
-                "meta": cosine_neighbors(tfidf(meta_docs))}
+    vectors = {"text": tfidf(text_docs), "people": tfidf(people_docs), "meta": tfidf(meta_docs)}
+    del text_docs, people_docs, meta_docs
+    indexes = {name: postings(v) for name, v in vectors.items()}
     edges = {}
     for movie in sorted(int(i) for i in facts):
         combined = defaultdict(float)
         for name, weight in CHANNELS.items():
-            for other, score in channels[name].get(movie, {}).items():
+            if movie not in vectors[name]:
+                continue
+            for other, score in cosine_scores(movie, vectors[name][movie], indexes[name]).items():
                 combined[other] += weight * score
         best = sorted(((o, s) for o, s in combined.items() if s >= MIN_SIMILARITY), key=lambda e: (-e[1], e[0]))[:NEIGHBORS]
         if best:
@@ -271,7 +279,7 @@ def main():
     (out_dir / "film-facts.json").write_text(json.dumps(facts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({"films": len(films), "ru_titles": sum("ru" in f for f in facts.values()),
                       "people": sum("people" in f for f in facts.values()),
-                      "plots": Counter(lang for lang, _ in plots.values()), "text_docs": len(text_docs),
+                      "plots": Counter(lang for lang, _ in plots.values()), "text_docs": len(vectors["text"]),
                       "edges": sum(len(r) for r in edges.values()), "with_edges": len(edges)}, ensure_ascii=False))
 
 

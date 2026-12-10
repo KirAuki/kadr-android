@@ -1,0 +1,54 @@
+{
+  "dataset": "3206fa039f0dd3d212f65375fc302d9884d5cb0204169450e6040fa66fcd84ad",
+  "rank_version": "kadr-rank-4",
+  "min_ratings": 100,
+  "content_edges": "9c209fa8ec2c",
+  "profiles": 5000,
+  "metrics": {
+    "popularity": {
+      "recall10": 0.015706858368809553,
+      "ndcg10": 0.01601208992272295,
+      "candidates": 11093.6324
+    },
+    "genre": {
+      "recall10": 0.007685242218916631,
+      "ndcg10": 0.011530888588919548,
+      "candidates": 11093.6324
+    },
+    "knn": {
+      "recall10": 0.07253485695775125,
+      "ndcg10": 0.09459639699411576,
+      "candidates": 11093.6324
+    },
+    "content": {
+      "recall10": 0.02128237967798291,
+      "ndcg10": 0.032230782610423704,
+      "candidates": 11093.6324
+    },
+    "reference": {
+      "recall10": 0.07589096537354163,
+      "ndcg10": 0.0985781617235105,
+      "candidates": 11093.6324
+    },
+    "economy": {
+      "recall10": 0.07462959009757288,
+      "ndcg10": 0.09935838789902374,
+      "candidates": 100
+    },
+    "fixed": {
+      "recall10": 0.07583874922408505,
+      "ndcg10": 0.10003368416308087,
+      "candidates": 300
+    },
+    "full": {
+      "recall10": 0.07592556443234187,
+      "ndcg10": 0.09862992723002367,
+      "candidates": 1000
+    },
+    "adaptive": {
+      "recall10": 0.07527481269360267,
+      "ndcg10": 0.10017565541659253,
+      "candidates": 200
+    }
+  }
+}

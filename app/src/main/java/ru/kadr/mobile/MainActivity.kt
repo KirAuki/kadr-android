@@ -234,6 +234,16 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                 val results = remember(lib.index, query, filter, lib.ratings.keys) {
                     filterCatalog(lib.index, query, filter, lib.ratings.keys)
                 }
+                // Plots are searched once typing pauses; the previous matches stay until then.
+                val plotIds by produceState(emptyList<Int>(), query) {
+                    val text = query.trim()
+                    if (text.length < PLOT_QUERY_MIN) { value = emptyList(); return@produceState }
+                    kotlinx.coroutines.delay(300)
+                    value = model.plotMatches(text)
+                }
+                val plotResults = remember(lib.index, plotIds, filter, lib.ratings.keys, results) {
+                    filterPlotMatches(lib.index, plotIds, filter, lib.ratings.keys, results)
+                }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (section) {
@@ -244,7 +254,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                             shelf = { openGenre(it.genre, it.years) }, allPicks = { allPicks = true }, hide = ::hide,
                             favorites = { showCollection(CollectionTab.People) }))
                         Section.Catalog -> catalogItems(lib, query, { query = it }, filter, { filter = it }, available, results,
-                            columns, { filtering = true }, ::openFilm)
+                            columns, { filtering = true }, ::openFilm, plotResults)
                         Section.Collection -> collectionItems(lib, collectionTab, { collectionTab = it }, ::openFilm, ::unsave,
                             { ratingFor = it }, { section = Section.Catalog }, { onboarding = true },
                             { personFor = it }, { model.toggleFavorite(Credit(it.id, it.name, ru.kadr.mobile.Role.Actor)) })

@@ -8,6 +8,12 @@ Writes, in app/src/main/assets:
 Deterministic for a given cache. For the research stand, read and write another folder instead of the assets:
 
     py -3 research/build_content.py --dir research/local/stand-content
+
+Plot vectors (embed_plots.py) form a channel "plot" with --plot-neighbors; give it a weight with --channels.
+--similar-only writes just the edges to another file and leaves the assets alone, for experiments:
+
+    py -3 research/build_content.py --plot-neighbors research/local/vectors/app/plot-neighbors.json \
+        --channels text=0.5,plot=0.5,people=0.3,meta=0.2 --similar-only x.json
 """
 import argparse
 import hashlib
@@ -187,7 +193,18 @@ def cosine_scores(i, vector, index):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", default=str(ASSETS), help="folder with film-facts.json; the outputs go there too")
-    out_dir = Path(parser.parse_args().dir)
+    parser.add_argument("--plot-neighbors", help="plot-neighbors.json of embed_plots.py: channel \"plot\"")
+    parser.add_argument("--channels", help="channel weights, e.g. text=0.5,plot=0.5,people=0.3,meta=0.2")
+    parser.add_argument("--similar-only", help="write only the edges, to this file")
+    args = parser.parse_args()
+    out_dir = Path(args.dir)
+    channels = dict(CHANNELS)
+    if args.channels:
+        channels = {k: float(v) for k, v in (pair.split("=") for pair in args.channels.split(","))}
+    dense = None
+    if args.plot_neighbors:
+        dense = json.loads(Path(args.plot_neighbors).read_text())
+        dense = {"model": dense["model"], "edges": {int(k): v for k, v in dense["edges"].items()}}
     facts = json.loads((out_dir / "film-facts.json").read_bytes())
     by_qid = {f["qid"]: int(i) for i, f in facts.items() if "qid" in f}
     films = source.film_entities(out_dir / "film-facts.json")
@@ -242,21 +259,34 @@ def main():
                 meta["t:" + item] += w
         meta_docs[movie] = meta
 
+    assert ("plot" in channels) == bool(dense), "channel plot needs --plot-neighbors and a weight"
     vectors = {"text": tfidf(text_docs), "people": tfidf(people_docs), "meta": tfidf(meta_docs)}
     del text_docs, people_docs, meta_docs
     indexes = {name: postings(v) for name, v in vectors.items()}
     edges = {}
     for movie in sorted(int(i) for i in facts):
         combined = defaultdict(float)
-        for name, weight in CHANNELS.items():
-            if movie not in vectors[name]:
+        for name, weight in channels.items():
+            if name == "plot":
+                scores = dict(dense["edges"].get(movie, []))
+            elif movie in vectors[name]:
+                scores = cosine_scores(movie, vectors[name][movie], indexes[name])
+            else:
                 continue
-            for other, score in cosine_scores(movie, vectors[name][movie], indexes[name]).items():
-                combined[other] += weight * score
+            for other, score in scores.items():
+                if other != movie and str(other) in facts:
+                    combined[other] += weight * score
         best = sorted(((o, s) for o, s in combined.items() if s >= MIN_SIMILARITY), key=lambda e: (-e[1], e[0]))[:NEIGHBORS]
         if best:
             edges[str(movie)] = [[o, round(s, 5)] for o, s in best]
 
+    payload = json.dumps(edges, separators=(",", ":"), sort_keys=True)
+    similar = json.dumps({"version": hashlib.sha256(payload.encode()).hexdigest()[:12], "channels": channels,
+                          **({"plot": dense["model"]} if dense else {}), "edges": edges}, separators=(",", ":"))
+    if args.similar_only:
+        Path(args.similar_only).write_text(similar, encoding="utf-8")
+        print(json.dumps({"edges": sum(len(r) for r in edges.values()), "with_edges": len(edges)}))
+        return
     folder = out_dir / "film-plots"
     folder.mkdir(exist_ok=True)
     for old in folder.glob("*.tsv"):
@@ -272,10 +302,7 @@ def main():
                     language, text = "mt", russian
                 plots[movie] = (language, text)
                 out.write(f"{movie}\t{language}\t" + text.replace("\n", "\\n") + "\n")
-    payload = json.dumps(edges, separators=(",", ":"), sort_keys=True)
-    (out_dir / "film-similar.json").write_text(json.dumps(
-        {"version": hashlib.sha256(payload.encode()).hexdigest()[:12], "channels": CHANNELS, "edges": edges},
-        separators=(",", ":")), encoding="utf-8")
+    (out_dir / "film-similar.json").write_text(similar, encoding="utf-8")
     (out_dir / "film-facts.json").write_text(json.dumps(facts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({"films": len(films), "ru_titles": sum("ru" in f for f in facts.values()),
                       "people": sum("people" in f for f in facts.values()),

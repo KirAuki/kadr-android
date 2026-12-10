@@ -116,6 +116,21 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Plot?>) = size > 32
     }
 
+    /** Read on the first plot search: 3.5 MB, about 50k words. */
+    private val plotSearch = viewModelScope.async(Dispatchers.IO, CoroutineStart.LAZY) {
+        getApplication<Application>().assets.open(PLOT_INDEX_ASSET).use(PlotSearch::read)
+    }
+
+    /** Film IDs whose plots match [query] best (BM25), or none when the index cannot be read. */
+    suspend fun plotMatches(query: String, count: Int = 60): List<Int> = try {
+        val search = plotSearch.await()
+        withContext(Dispatchers.Default) { search.search(query, count).map { it.first + IMPORT_OFFSET } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     /** Plot of a film from the offline Wikipedia snapshot, or null when there is none. */
     suspend fun plot(id: Int): Plot? {
         synchronized(plots) { if (plots.containsKey(id)) return plots[id] }

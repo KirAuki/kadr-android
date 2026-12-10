@@ -59,6 +59,19 @@ internal fun sortCatalog(index: FilmIndex, films: List<Film>, sort: Sort): List<
     Sort.Title -> films.sortedWith(compareBy(titleOrder) { it.title })
 }
 
+/** Shortest query that is also looked up in plots. */
+internal const val PLOT_QUERY_MIN = 3
+
+/** Plot matches in [ids] order that pass the catalogue conditions and are not already among [shown]. */
+internal fun filterPlotMatches(index: FilmIndex, ids: List<Int>, filter: CatalogFilter, rated: Set<Int>, shown: List<Film>,
+                               limit: Int = 20): List<Film> {
+    val skip = shown.mapTo(HashSet()) { it.id }
+    return ids.asSequence().filter { it !in skip }.mapNotNull(index.byId::get).filter { f ->
+        (!filter.hideRated || f.id !in rated) && f.year in filter.years &&
+            (filter.genres.isEmpty() || index.genres.getValue(f.id).any { it in filter.genres })
+    }.take(limit).toList()
+}
+
 /** A query matches the Russian and original titles or the name of a director, writer or actor. */
 internal fun filterCatalog(index: FilmIndex, query: String, filter: CatalogFilter, rated: Set<Int>): List<Film> {
     val search = query.trim().normalizedSearch()
@@ -75,12 +88,13 @@ internal fun filterCatalog(index: FilmIndex, query: String, filter: CatalogFilte
 internal fun LazyListScope.catalogItems(
     lib: Library, query: String, onQuery: (String) -> Unit, filter: CatalogFilter, onFilter: (CatalogFilter) -> Unit,
     available: List<String>, results: List<Film>, columns: Int, openFilters: () -> Unit, open: (Int) -> Unit,
+    plotResults: List<Film> = emptyList(),
 ) {
     item { ScreenTitle("Найдите свой фильм") }
     item {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(query, onQuery, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(16.dp),
-                placeholder = { Text("Название фильма") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                placeholder = { Text("Название, имя или сюжет") }, leadingIcon = { Icon(Icons.Default.Search, null) },
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = CardColor, focusedContainerColor = CardColor,
                     unfocusedBorderColor = LineColor),
                 trailingIcon = if (query.isEmpty()) null else ({
@@ -99,8 +113,11 @@ internal fun LazyListScope.catalogItems(
             SortMenu(filter.sort) { onFilter(filter.copy(sort = it)) }
         }
     }
-    if (results.isEmpty()) item {
-        EmptyState(R.drawable.nav_catalog, "Ничего не найдено", "Попробуйте другое название или сбросьте фильтры.",
+    if (plotResults.isNotEmpty()) item(key = "plots") {
+        FilmShelf("В описании сюжета", plotResults, lib.saved, lib.ratings, open)
+    }
+    if (results.isEmpty() && plotResults.isEmpty()) item {
+        EmptyState(R.drawable.nav_catalog, "Ничего не найдено", "Попробуйте другие слова или сбросьте фильтры.",
             "Сбросить поиск и фильтры", { onQuery(""); onFilter(CatalogFilter(sort = filter.sort)) })
     }
     posterGrid(results, columns, lib, open)

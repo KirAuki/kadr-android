@@ -114,6 +114,16 @@ class DiscoveryDeviceTest {
         }
     }
 
+    @Test fun searchFindsFilmsByTheirPlot() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("Ваш вечер.", 30000)
+            tap("Каталог")
+            ui.onNodeWithText("Название, имя или сюжет").performTextInput("путешествие во времени")
+            await("В описании сюжета")
+            ui.onNodeWithText("Ничего не найдено").assertDoesNotExist()
+        }
+    }
+
     @Test fun watchlistRemovalCanBeUndone() {
         db.catalog().put(Personal(IMPORT_OFFSET + 1, saved = true, savedAt = 1))
         db.catalog().put(Personal(IMPORT_OFFSET + 2, saved = true, savedAt = 2))
@@ -154,7 +164,7 @@ class DiscoveryDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             await("Ваш вечер.", 30000)
             tap("Каталог")
-            ui.onNodeWithText("Название фильма").performTextInput("Toy Story")
+            ui.onNodeWithText("Название, имя или сюжет").performTextInput("Toy Story")
             tap("История игрушек")
             ui.onNodeWithText("Джон Лассетер").performScrollTo().assertIsDisplayed()
             ui.onNodeWithText("Похожие по оценкам зрителей").performScrollTo().assertIsDisplayed()

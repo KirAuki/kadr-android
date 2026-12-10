@@ -148,6 +148,10 @@ internal fun Explanation(pick: Pick, basis: Film?, basisRating: Double?, close: 
         Text(pick.film.title, color = TextMuted, style = MaterialTheme.typography.bodyLarge)
         val similar = pick.similarTo?.let { if (it == basis?.id) basis.title else null }
         val alike = pick.alike?.let { if (it == basis?.id) basis.title else null }
+        if (pick.discovery) ExplanationStep(R.drawable.spark, "Открытие",
+            "Этот фильм оценили " + plural(pick.film.facts.voteCount, "зритель", "зрителя", "зрителей") +
+                " MovieLens: он известен меньше, чем самые популярные фильмы каталога. В «Открытия» попадают такие фильмы, " +
+                "если на них указывают ваши оценки.")
         if (pick.person != null) ExplanationStep(R.drawable.spark, "Ваши любимые",
             "${pick.person.roleLabel} ${pick.person.name} в ваших любимых.")
         if (pick.genre != null) ExplanationStep(R.drawable.spark, "Близкие вам жанры",

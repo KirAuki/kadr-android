@@ -13,6 +13,9 @@ internal const val GENRE_WEIGHT = 0.5
 internal const val NEIGHBOR_WEIGHT = 0.5
 internal const val CONTENT_WEIGHT = 0.1
 
+/** The head of the catalogue: the most rated films that together hold this share of training ratings. */
+internal const val HEAD_SHARE = 0.8
+
 /** Added to films with a favourite person. Not part of the MovieLens evaluation: the dataset has no favourites. */
 internal const val FAVORITE_BONUS = 0.2
 
@@ -37,6 +40,17 @@ class FilmIndex(val catalog: List<Film>, val neighbors: Map<Int, List<Neighbor>>
     /** Empty for a film without genres: it stays in the catalogue and search but never enters a selection. */
     val genres = catalog.associate { it.id to if (it.genre.isBlank()) emptyList() else it.genre.split(" · ") }
     val byGenre = popular.flatMap { film -> genres.getValue(film.id).map { it to film.id } }.groupBy({ it.first }, { it.second })
+    /**
+     * The most rated films that together hold [HEAD_SHARE] of the training ratings (Abdollahpouri et al. 2019).
+     * Empty when the catalogue carries no rating counts, e.g. an imported package of another edition.
+     */
+    val head: Set<Int> by lazy {
+        val counts = catalog.map { it.facts.voteCount }.sortedDescending()
+        val target = HEAD_SHARE * counts.sumOf { it.toLong() }
+        var total = 0L
+        val threshold = counts.firstOrNull { total += it; total >= target } ?: 0
+        if (threshold == 0) emptySet() else catalog.filter { it.facts.voteCount >= threshold }.mapTo(HashSet()) { it.id }
+    }
     /** Person ID → films in popularity order. */
     val byPerson: Map<String, List<Int>> by lazy {
         popular.flatMap { film -> film.facts.people.map { it.id to film.id } }.groupBy({ it.first }, { it.second })
@@ -52,7 +66,7 @@ class FilmIndex(val catalog: List<Film>, val neighbors: Map<Int, List<Neighbor>>
  */
 data class Pick(val film: Film, val score: Double, val reason: String, val source: Int? = null,
                 val genre: String? = null, val similarTo: Int? = null, val personal: Boolean = false,
-                val alike: Int? = null, val person: Credit? = null)
+                val alike: Int? = null, val person: Credit? = null, val discovery: Boolean = false)
 data class Ranking(val picks: List<Pick>, val candidates: Int, val visits: Int, val edges: Int,
                    val history: Int, val limit: Int, val depth: Int, val elapsedNs: Long, val accumulatorBytes: Long,
                    val requested: Int = PAGE_SIZE) {
@@ -69,10 +83,13 @@ private val bestFirst = compareByDescending<Candidate> { it.score }.thenByDescen
  * liked genres and popular films, up to the budget. Each candidate gets the weighted average of the available
  * components: genre cosine on 0..1, Σ(rating−3)·similarity over co-rating edges and over content edges, each divided by
  * its maximum over the pool. [count] films are returned; a larger count is a longer prefix of the same order.
+ *
+ * [discovery] ranks only films outside [FilmIndex.head] that edges of liked films reach and recommend: positive
+ * weighted co-rating plus content evidence. Popular and genre fill-ins are left out, so the list may be short.
  */
 fun rank(index: FilmIndex, ratings: Map<Int, Double>, personal: Boolean, mode: Mode,
          method: Method = Method.Hybrid, count: Int = PAGE_SIZE, favorites: Set<String> = emptySet(),
-         checkpoint: () -> Unit = {}): Ranking {
+         discovery: Boolean = false, checkpoint: () -> Unit = {}): Ranking {
     val start = System.nanoTime()
     val history = ratings.filterKeys { it in index.byId }.toSortedMap()
     val cap = when (mode) {
@@ -94,13 +111,14 @@ fun rank(index: FilmIndex, ratings: Map<Int, Double>, personal: Boolean, mode: M
     var visits = 0
     fun slot(id: Int): Int? {
         visits++
-        if (id in history || index.genres[id].isNullOrEmpty()) return null
+        if (id in history || index.genres[id].isNullOrEmpty() || discovery && id in index.head) return null
         return slots[id] ?: if (slots.size < cap) slots.size.also { slots[id] = it } else null
     }
     val useGenre = personal && (method == Method.Genre || method == Method.Hybrid)
     val useNeighbors = personal && index.neighbors.isNotEmpty() && (method == Method.Neighbors || method == Method.Hybrid)
     val useContent = personal && index.similar.isNotEmpty() && (method == Method.Content || method == Method.Hybrid)
     val useFavorites = personal && favorites.isNotEmpty() && method == Method.Hybrid
+    val fill = !discovery
     if (useGenre) for ((id, rating) in history) {
         checkpoint()
         val weight = rating - 3
@@ -127,18 +145,18 @@ fun rank(index: FilmIndex, ratings: Map<Int, Double>, personal: Boolean, mode: M
             }
         }
     }
-    if (useFavorites) for (person in favorites.sorted()) for (id in index.byPerson[person].orEmpty()) {
+    if (useFavorites && fill) for (person in favorites.sorted()) for (id in index.byPerson[person].orEmpty()) {
         if (slots.size >= cap) break
         slot(id)
     }
-    for (genre in genreWeights.keys.sortedWith(compareByDescending<String> { genreWeights[it] }.thenBy { it })) {
+    if (fill) for (genre in genreWeights.keys.sortedWith(compareByDescending<String> { genreWeights[it] }.thenBy { it })) {
         if (genreWeights.getValue(genre) <= 0) continue
         for (id in index.byGenre[genre].orEmpty()) {
             if (slots.size >= cap) break
             slot(id)
         }
     }
-    for (film in index.popular) {
+    if (fill) for (film in index.popular) {
         if (slots.size >= cap) break
         slot(film.id)
     }
@@ -171,6 +189,11 @@ fun rank(index: FilmIndex, ratings: Map<Int, Double>, personal: Boolean, mode: M
     val top = PriorityQueue(count.coerceAtLeast(1), bestFirst.reversed())
     for ((id, pos) in slots) {
         checkpoint()
+        if (discovery) {
+            val evidence = (if (useNeighbors) NEIGHBOR_WEIGHT * neighborSum[pos] / neighborScale else 0.0) +
+                (if (useContent) CONTENT_WEIGHT * contentSum[pos] / contentScale else 0.0)
+            if (evidence <= 0) continue
+        }
         val prior = index.popularity.getValue(id)
         var score = if (totalWeight == 0.0) prior else {
             var sum = 0.0
@@ -208,7 +231,33 @@ fun rank(index: FilmIndex, ratings: Map<Int, Double>, personal: Boolean, mode: M
             id >= IMPORT_OFFSET -> "Фильм попал в подборку по оценкам зрителей MovieLens."
             else -> "Из стартовой подборки «Кадра»."
         }
-        Pick(film, score, reason, basis, matching, similarTo, influenced, alike, person)
+        Pick(film, score, reason, basis, matching, similarTo, influenced, alike, person, discovery)
     }
     return Ranking(picks, slots.size, visits, edges, history.size, cap, depth, System.nanoTime() - start, cap * 40L, count)
+}
+
+/**
+ * The last [slots] places of every page of [PAGE_SIZE] go to [extra] while it lasts, the rest to [main]; a film appears
+ * once. When one list runs out the other fills in. A larger [count] is a longer prefix of the same order.
+ */
+fun <T> blend(main: List<T>, extra: List<T>, count: Int, slots: Int, key: (T) -> Any?): List<T> {
+    val out = ArrayList<T>(count)
+    val used = HashSet<Any?>()
+    var m = 0
+    var e = 0
+    fun next(list: List<T>, from: Int): Int { var i = from; while (i < list.size && key(list[i]) in used) i++; return i }
+    while (out.size < count) {
+        e = next(extra, e)
+        m = next(main, m)
+        val wantExtra = out.size % PAGE_SIZE >= PAGE_SIZE - slots
+        val pick = when {
+            wantExtra && e < extra.size -> extra[e]
+            m < main.size -> main[m]
+            e < extra.size -> extra[e]
+            else -> break
+        }
+        out += pick
+        used += key(pick)
+    }
+    return out
 }

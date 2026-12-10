@@ -201,7 +201,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         if (film != null) leaveFilm() else section = Section.Home
     }
     val ranking = recommendations.ranking
-    fun pickOf(id: Int) = ranking?.picks?.find { it.film.id == id }
+    fun pickOf(id: Int) = ranking?.picks?.find { it.film.id == id } ?: recommendations.discoveries.find { it.film.id == id }
     fun reasonOf(pick: Pick) = shortReason(pick) { lib.film(it)?.title }
 
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = { if (film == null) SectionBar(section) { allPicks = false; section = it } }) { padding ->

@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+internal const val DISCOVERIES_TAG = "discoveries"
 
 internal class HomeActions(
     val open: (Int) -> Unit, val toggle: (Int) -> Unit, val why: (Int) -> Unit, val rateFirst: () -> Unit,
@@ -93,6 +96,23 @@ internal fun LazyListScope.homeItems(lib: Library, state: Recommendations, actio
         else -> item {
             EmptyState(R.drawable.spark, "Вы оценили весь каталог", "Новых фильмов для подборки не осталось.",
                 "Открыть оценки", actions.showRatings)
+        }
+    }
+    if (state.discoveries.isNotEmpty()) item(key = "discoveries") {
+        val width = tileWidth()
+        Column(Modifier.testTag(DISCOVERIES_TAG), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+                ShelfHeader("Открытия", null)
+                Text("Малоизвестные фильмы, которые подходят к вашим оценкам", style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted)
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(state.discoveries, key = { it.film.id }) { pick ->
+                    val movie = pick.film
+                    PosterTile(movie, Modifier.width(width), movie.id in lib.saved, lib.ratings[movie.id],
+                        toggle = { actions.toggle(movie.id) }, why = { actions.why(movie.id) }) { actions.open(movie.id) }
+                }
+            }
         }
     }
     if (lib.favorites.isNotEmpty()) item(key = "favorites") {

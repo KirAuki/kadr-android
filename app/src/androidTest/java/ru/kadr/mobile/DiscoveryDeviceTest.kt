@@ -100,6 +100,20 @@ class DiscoveryDeviceTest {
         } finally { scenario.close() }
     }
 
+    @Test fun discoveriesShelfShowsLesserKnownFilmsWithAnExplanation() {
+        db.catalog().put(Personal(IMPORT_OFFSET + 1, rating = 5.0, ratedAt = 1))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ")
+            // The first scrollable node is the screen's column; the shelves inside it are rows.
+            ui.waitUntil(30000) {
+                runCatching { ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Открытия")) }.isSuccess
+            }
+            val why = ui.onAllNodes(hasText("Почему?") and hasAnyAncestor(hasTestTag(DISCOVERIES_TAG)))
+            why.onFirst().performClick()
+            inSheet("Открытие").assertExists()
+        }
+    }
+
     @Test fun watchlistRemovalCanBeUndone() {
         db.catalog().put(Personal(IMPORT_OFFSET + 1, saved = true, savedAt = 1))
         db.catalog().put(Personal(IMPORT_OFFSET + 2, saved = true, savedAt = 2))

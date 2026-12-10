@@ -2,6 +2,7 @@
 after prepare32.mjs:
 
     py -3 research/evaluate32.py [--users 2000] [--split validation] [--catalogs 500,100] [--content-weight 0.1]
+                                 [--modes adaptive,shelf-hybrid,slot1-hybrid]
 
 A simulated user can rate only films of the catalogue, so the history is the held-out prefix restricted to the
 catalogue; scenarios are its last three ratings and the whole of it. Relevant films are all held-out ratings ≥ 4,
@@ -16,6 +17,10 @@ and a tail (fewer than 100). Reported per mode:
   psr10               popularity-stratified recall (Steck 2011): hits and relevant films weighted by 1/sqrt(likes + 1);
   nonhead_share       share of top-10 slots outside the head;
   novelty             mean self-information −log2(ratings / training users) of the top 10, in bits.
+
+Discoveries (Reference.rank(discovery=True)): candidates only outside the head of the catalogue, reached by edges of
+liked films and recommended by them. shelf-<method> is such a list on its own (a separate shelf), slot<k>-<method>
+gives the last k places of the adaptive hybrid top 10 to it (evaluate.blend).
 """
 import argparse
 import csv
@@ -32,15 +37,20 @@ from statistics import mean, median, stdev
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evaluate  # noqa: E402
-from evaluate import RANKING_VERSION, Reference, load_similar  # noqa: E402
+from evaluate import RANKING_VERSION, Reference, blend, head_threshold, load_similar  # noqa: E402
 
 STAND = Path("research/local/ml32m-stand")
 MODES = {"popularity": ("all", "popularity"), "knn": ("all", "knn"), "content": ("all", "content"),
          "reference": ("all", "hybrid"), "economy": ("economy", "hybrid"), "fixed": ("fixed", "hybrid"),
          "full": ("full", "hybrid"), "adaptive": ("adaptive", "hybrid")}
+DISCOVERY = {f"shelf-{m}": (0, m) for m in ("content", "hybrid")}
+DISCOVERY.update({f"slot{k}-{m}": (k, m) for k in (1, 2, 3) for m in ("content", "hybrid")})
+# 20-film views: compare their recall and PSR, not NDCG or the non-head share (both assume 10 places).
+CONTROL = {"page2": "places 11-20 of the adaptive hybrid: what ten more regular places would show instead of a shelf",
+           "top20": "the adaptive hybrid top 20",
+           "main+shelf": "the adaptive hybrid top 10, then up to 10 discoveries (hybrid) not already among them"}
 STRATA = ("head", "mid", "tail")
 TAIL = 100  # the smallest film of the shipped catalogue has this many training ratings
-HEAD_SHARE = 0.8
 PSR_POWER = 0.5
 
 _ref = None
@@ -48,6 +58,7 @@ _votes = None   # film -> training ratings
 _weight = None  # film -> 1 / (likes + 1) ** PSR_POWER
 _head = None    # training ratings of the least rated head film
 _users = None   # training users, for novelty
+_modes = None   # names of MODES and DISCOVERY to run
 
 
 def load(path):
@@ -56,31 +67,21 @@ def load(path):
     return envelope["sha256"], json.loads(envelope["payload"])
 
 
-def head_threshold(votes):
-    """Training ratings of the least rated film among the most rated ones that together hold HEAD_SHARE of all ratings."""
-    counts = sorted(votes.values(), reverse=True)
-    target, total = HEAD_SHARE * sum(counts), 0
-    for count in counts:
-        total += count
-        if total >= target:
-            return count
-    return 1
-
-
 def stratum(film):
     votes = _votes.get(film, 0)
     return "head" if votes >= _head else "mid" if votes >= TAIL else "tail"
 
 
-def init(path, votes_path, content_weight, train_users, similar_path):
-    global _ref, _votes, _weight, _head, _users
+def init(path, votes_path, content_weight, train_users, similar_path, modes):
+    global _ref, _votes, _weight, _head, _users, _modes
     evaluate.WEIGHTS["content"] = content_weight
     evaluate.SIMILAR = Path(similar_path)
-    _, data = load(Path(path))
-    known = {m[0] for m in data["movies"]}
-    _ref = Reference(data, load_similar(known))
+    _modes = modes
     raw = {int(k): v for k, v in json.loads(Path(votes_path).read_text()).items()}
     _votes = {i: v[0] for i, v in raw.items()}
+    _, data = load(Path(path))
+    known = {m[0] for m in data["movies"]}
+    _ref = Reference(data, load_similar(known), _votes)
     _weight = {i: 1 / (v[1] + 1) ** PSR_POWER for i, v in raw.items()}
     _head = head_threshold(_votes)
     _users = train_users
@@ -116,9 +117,28 @@ def run(user):
     rows = []
     scenarios = [("short", history[-3:]), ("full", history)] if len(history) > 3 else [("full", history)]
     for scenario, hist in scenarios:
-        for mode, (budget, method) in MODES.items():
+        for mode in _modes:
             t = time.perf_counter_ns()
-            scored, candidates = ref.rank(hist, budget, method)
+            name, _, deep = mode.partition("@")  # "@full": discoveries scan edges with that budget
+            deep = deep or "adaptive"
+            if mode in MODES:
+                scored, candidates = ref.rank(hist, *MODES[mode])
+            elif mode in ("page2", "top20"):
+                scored, candidates = ref.rank(hist, "adaptive", "hybrid", count=20)
+                scored = scored[10:] if mode == "page2" else scored
+            elif name == "main+shelf":
+                scored, candidates = ref.rank(hist, "adaptive", "hybrid")
+                shown = {i for i, _ in scored}
+                found, _ = ref.rank(hist, deep, "hybrid", count=20, discovery=True)
+                scored += [entry for entry in found if entry[0] not in shown][:10]
+            else:
+                slots, method = DISCOVERY[name]
+                found, candidates = ref.rank(hist, deep, method, discovery=True)
+                if slots:
+                    main, pool = ref.rank(hist, "adaptive", "hybrid")
+                    scored, candidates = blend(main, found, 10, slots), max(pool, candidates)
+                else:
+                    scored = found
             elapsed = time.perf_counter_ns() - t
             top = [i for i, _ in scored]
             recall, value = ndcg(top, relevant)
@@ -174,8 +194,13 @@ def main():
     parser.add_argument("--similar", default=str(evaluate.SIMILAR),
                         help="content edges; research/local/stand-content/film-similar.json also covers films with 10-99 ratings")
     parser.add_argument("--tag", default="", help="suffix of the output files, e.g. -content025")
+    parser.add_argument("--modes", default=",".join(MODES), help=f"subset of {', '.join([*MODES, *DISCOVERY, *CONTROL])}; '@full' etc. after a discovery mode sets its budget")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     args = parser.parse_args()
+    modes = args.modes.split(",")
+    unknown = [m for m in modes if m not in MODES and m.partition("@")[0] not in DISCOVERY and m.partition("@")[0] not in CONTROL]
+    if unknown:
+        parser.error(f"unknown modes: {unknown}")
     prepared = json.loads((STAND / "summary.json").read_text())
     users = [u for u in json.loads((STAND / "evaluation.json").read_text()) if u["split"] == args.split and u["relevant"]]
     users.sort(key=lambda u: hashlib.sha256(f"kadr-sample/{u['user']}".encode()).hexdigest())
@@ -193,7 +218,7 @@ def main():
             info = next(c for c in prepared["catalogs"] if c["minRatings"] == threshold)
             started = time.perf_counter()
             initargs = (str(STAND / info["file"]), str(STAND / "votes.json"), args.content_weight, prepared["trainUsers"],
-                        args.similar)
+                        args.similar, modes)
             with Pool(args.workers, initializer=init, initargs=initargs) as pool:
                 rows = [r for chunk in pool.imap(run, users, chunksize=8) for r in chunk]
             for r in rows:

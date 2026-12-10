@@ -15,6 +15,48 @@ SIMILAR = Path("app/src/main/assets/film-similar.json")
 RANKING_VERSION = "kadr-rank-4"
 # Mirrors GENRE_WEIGHT, NEIGHBOR_WEIGHT and CONTENT_WEIGHT in Ranking.kt.
 WEIGHTS = {"genre": 0.5, "neighbors": 0.5, "content": 0.1}
+# Mirrors HEAD_SHARE and PAGE_SIZE in Ranking.kt.
+HEAD_SHARE = 0.8
+PAGE = 10
+
+
+def head_threshold(votes):
+    """Ratings of the least rated film among the most rated ones that together hold HEAD_SHARE of all ratings
+    (Abdollahpouri et al. 2019). 0 when there are no ratings."""
+    counts = sorted(votes.values(), reverse=True)
+    target, total = HEAD_SHARE * sum(counts), 0
+    for count in counts:
+        total += count
+        if total >= target:
+            return count
+    return 0
+
+
+def blend(main, extra, count, slots):
+    """The last [slots] places of every page of PAGE go to [extra] (discoveries) while it lasts, the rest to [main];
+    a film appears once. A longer count is a longer prefix of the same order."""
+    out, used, mi, ei = [], set(), 0, 0
+    while len(out) < count:
+        pick = None
+        if len(out) % PAGE >= PAGE - slots:
+            while ei < len(extra) and extra[ei][0] in used:
+                ei += 1
+            if ei < len(extra):
+                pick = extra[ei]
+        if pick is None:
+            while mi < len(main) and main[mi][0] in used:
+                mi += 1
+            if mi == len(main):
+                while ei < len(extra) and extra[ei][0] in used:
+                    ei += 1
+                if ei == len(extra):
+                    break
+                pick = extra[ei]
+            else:
+                pick = main[mi]
+        out.append(pick)
+        used.add(pick[0])
+    return out
 
 
 def load_similar(known):
@@ -31,7 +73,7 @@ def load_similar(known):
 
 
 class Reference:
-    def __init__(self, data, similar=None):
+    def __init__(self, data, similar=None, votes=None):
         # A film without genres (ML-32M "(no genres listed)", stored as "") stays in the catalogue but is never a candidate.
         self.genres = {i: g.split(" · ") if g else [] for i, _, _, g, _ in data["movies"]}
         self.pop = {r[0]: r[4] for r in data["movies"]}
@@ -42,8 +84,14 @@ class Reference:
                 self.by_genre[g].append(i)
         self.neighbors = {i: row for i, row in data["neighbors"] if row}
         self.similar = load_similar(set(self.pop)) if similar is None else similar
+        # Head of the catalogue by training ratings; discoveries are drawn from the other films.
+        catalogue = {i: votes.get(i, 0) for i in self.pop} if votes else {}
+        threshold = head_threshold(catalogue)
+        self.head = {i for i, v in catalogue.items() if threshold and v >= threshold}
 
-    def rank(self, history, budget, method="hybrid", count=10):
+    def rank(self, history, budget, method="hybrid", count=10, discovery=False):
+        """[discovery]: only films outside the head reached by edges of the history, and only those the edges
+        recommend (positive co-rating or content evidence)."""
         hist = sorted((i, r) for i, r in history if i in self.pop)
         cap, depth = {"economy": (100, 10), "fixed": (300, 20), "full": (1000, 32),
                       "adaptive": (100, 10) if len(hist) < 5 else (300, 20),
@@ -70,6 +118,8 @@ class Reference:
                 for row in rows:
                     if layer < len(row):
                         yield row[layer][0]
+            if discovery:
+                return
             for g in sorted(weights, key=lambda x: (-weights[x], x)):
                 if weights[g] > 0:
                     yield from self.by_genre[g]
@@ -79,7 +129,7 @@ class Reference:
         for i in sources():
             if len(candidates) == cap:
                 break
-            if i not in seen and i not in candidates and self.genres[i]:
+            if i not in seen and i not in candidates and self.genres[i] and not (discovery and i in self.head):
                 candidates[i] = len(candidates)
 
         def accumulate(rows):
@@ -112,7 +162,11 @@ class Reference:
                 value += WEIGHTS["content"] * content.get(i, 0.0) / content_scale
             return value / total_weight
 
-        scored = [(i, score(i)) for i in candidates]
+        def evidence(i):
+            return (WEIGHTS["neighbors"] * collaborative.get(i, 0.0) / neighbor_scale if use_neighbors else 0.0) + \
+                (WEIGHTS["content"] * content.get(i, 0.0) / content_scale if use_content else 0.0)
+
+        scored = [(i, score(i)) for i in candidates if not discovery or evidence(i) > 0]
         scored.sort(key=lambda entry: (-entry[1], -self.pop[entry[0]], entry[0]))
         return scored[:count], len(candidates)
 
@@ -160,15 +214,18 @@ def main():
     parser.add_argument("--users", type=int, default=2000, help="deterministic sample of held-out users; 0 = all")
     parser.add_argument("--package", default=str(LOCAL / "ml-32m.kadr.json"))
     parser.add_argument("--evaluation", default=str(LOCAL / "ml32m-stand" / "evaluation.json"))
+    parser.add_argument("--workers", type=int, default=4, help="processes; each holds the catalogue (~0.5 GB)")
+    parser.add_argument("--stats", default=str(LOCAL / "ml-32m.stats.json"), help="training rating histograms of the package")
     args = parser.parse_args()
     digest, data = load_package(Path(args.package))
-    ref = Reference(data)
+    votes = {int(k): sum(v) for k, v in json.loads(Path(args.stats).read_text())["votes"].items()}
+    ref = Reference(data, votes=votes)
     users = [u for u in json.loads(Path(args.evaluation).read_text()) if u["split"] == args.split and u["relevant"]]
     users.sort(key=lambda u: hashlib.sha256(f"kadr-sample/{u['user']}".encode()).hexdigest())
     if args.users:
         users = users[:args.users]
     metrics = defaultdict(list)
-    with Pool(max(1, (os.cpu_count() or 2) - 1), initializer=_init, initargs=(args.package,)) as pool,             (LOCAL / (args.split + "-runs.csv")).open("w", newline="", encoding="utf-8") as file:
+    with Pool(args.workers, initializer=_init, initargs=(args.package,)) as pool,             (LOCAL / (args.split + "-runs.csv")).open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["profile", "mode", "history", "candidates", "recall10", "ndcg10", "top_ids", "rank_version"])
         for rows in pool.imap(_evaluate, users, chunksize=8):
@@ -188,6 +245,11 @@ def main():
                                                 ("Content", "content"), ("Popularity", "popularity")):
                         scored, count = ref.rank(history, budget, method)
                         runs.append({"mode": enum_budget, "method": enum_method, "top": scored, "candidates": count})
+                    # Discoveries: films outside the head only, a longer list so a short pool shows.
+                    for enum_method, method in (("Hybrid", "hybrid"), ("Neighbors", "knn"), ("Content", "content")):
+                        scored, count = ref.rank(history, budget, method, count=30, discovery=True)
+                        runs.append({"mode": enum_budget, "method": enum_method, "top": scored, "candidates": count,
+                                     "discovery": True, "count": 30})
                 checks.append({"rank_version": RANKING_VERSION, "history": history, "runs": runs})
         (LOCAL / "parity.json").write_text(json.dumps(checks))
     summary = {m: dict(recall10=mean(x[0] for x in v), ndcg10=mean(x[1] for x in v), candidates=mean(x[2] for x in v))

@@ -165,6 +165,46 @@ class RankingTest {
         assertEquals(3, rank(index2, mapOf(2 to 5.0), true, Mode.Auto, Method.Neighbors).picks.first().film.id)
     }
 
+    private fun counted(id: Int, votes: Int) = Film(id, "Film $id", 2000, "Drama", 0, "", facts = FilmFacts(votes = listOf(votes)))
+
+    @Test fun headHoldsTheMostRatedFilmsWithEightyPercentOfRatings() {
+        // 50 + 30 = 80 of 100 ratings.
+        val index = FilmIndex(listOf(counted(1, 50), counted(2, 30), counted(3, 15), counted(4, 5)), emptyMap(),
+            (1..4).associateWith { 0.5 })
+        assertEquals(setOf(1, 2), index.head)
+        assertEquals(emptySet<Int>(), FilmIndex((1..3).map(::movie), emptyMap(), (1..3).associateWith { 0.5 }).head)
+    }
+
+    @Test fun discoveriesAreRecommendedFilmsOutsideTheHead() {
+        // Film 1 is liked; its edges reach head film 2, tail films 3 and 4; film 5 is only reachable by popularity.
+        val index = FilmIndex(listOf(counted(1, 900), counted(2, 1000), counted(3, 40), counted(4, 30), counted(5, 30)),
+            mapOf(1 to listOf(Neighbor(1, 0, 2, 0.9), Neighbor(1, 1, 3, 0.5), Neighbor(1, 2, 4, 0.2)),
+                6 to listOf(Neighbor(6, 0, 4, 0.9))),
+            (1..5).associateWith { 0.5 } + (6 to 0.5))
+        assertEquals(setOf(1, 2), index.head)
+        val found = rank(index, mapOf(1 to 5.0), true, Mode.Auto, discovery = true)
+        assertEquals(listOf(3, 4), found.picks.map { it.film.id })
+        assertTrue(found.picks.all { it.discovery })
+        assertTrue(found.exhausted)
+        // A disliked film's edges are evidence against, so nothing is recommended.
+        assertEquals(emptyList<Pick>(), rank(index, mapOf(1 to 1.0), true, Mode.Auto, discovery = true).picks)
+        assertEquals(emptyList<Pick>(), rank(index, mapOf(1 to 5.0), false, Mode.Auto, discovery = true).picks)
+    }
+
+    @Test fun blendGivesTheLastPlacesOfEveryPageToDiscoveries() {
+        val main = (1..40).toList()
+        val extra = listOf(101, 25, 102, 3)
+        val one = blend(main, extra, 30, 1) { it }
+        // Film 25 takes the slot of page 2, so the regular list skips it on page 3.
+        assertEquals((1..9) + 101 + (10..18) + 25 + (19..24) + (26..28) + 102, one)
+        assertEquals(one.take(10), blend(main, extra, 10, 1) { it })
+        // Film 3 already holds a regular place and is not repeated.
+        assertEquals((1..8) + listOf(101, 25) + (9..16) + 102 + 17, blend(main, extra, 20, 2) { it })
+        // An exhausted list is replaced by the other one.
+        assertEquals(listOf(1, 2, 101, 25, 102, 3), blend(listOf(1, 2), extra, 10, 1) { it })
+        assertEquals(main.take(10), blend(main, emptyList(), 10, 3) { it })
+    }
+
     @Test fun realPackageMatchesIndependentPythonReference() {
         val local = listOf(File("../research/local"),File("research/local")).firstOrNull { File(it,"parity.json").isFile }
         assumeTrue("Run research/prepare32.mjs and research/evaluate.py first",local != null)
@@ -172,7 +212,10 @@ class RankingTest {
         val known = pack.movies.mapTo(HashSet()) { it.id }
         val similar = listOf(File("src/main/assets/film-similar.json"), File("app/src/main/assets/film-similar.json"))
             .firstOrNull { it.isFile }?.inputStream()?.use { parseSimilar(it, known) }.orEmpty()
-        val index = FilmIndex(pack.movies.map { Film(it.id,it.title,it.year,it.genre,0,"") },
+        // Rating counts define the head that discoveries leave out.
+        val stats = org.json.JSONObject(File(local, STATS_ASSET).readText()).getJSONObject("votes")
+        fun votes(id: Int) = stats.optJSONArray((id - IMPORT_OFFSET).toString())?.let { row -> List(row.length(), row::getInt) }.orEmpty()
+        val index = FilmIndex(pack.movies.map { Film(it.id,it.title,it.year,it.genre,0,"", facts = FilmFacts(votes = votes(it.id))) },
             pack.edges.groupBy { it.source },pack.movies.associate { it.id to it.popularity }, similar)
         val cases = JSONArray(File(local,"parity.json").readText())
         assertTrue(cases.length() >= 2)
@@ -185,14 +228,16 @@ class RankingTest {
                 (pair.getInt(0)+IMPORT_OFFSET) to pair.getDouble(1)
             }
             val runs = row.getJSONArray("runs")
-            assertEquals(Mode.entries.size * Method.entries.size, runs.length())
+            assertEquals(Mode.entries.size * (Method.entries.size + 3), runs.length())
             for (j in 0 until runs.length()) {
                 val run = runs.getJSONObject(j)
                 val mode = Mode.valueOf(run.getString("mode"))
                 val method = Method.valueOf(run.getString("method"))
-                val result = rank(index, history, true, mode, method)
+                val discovery = run.optBoolean("discovery")
+                val result = rank(index, history, true, mode, method, count = run.optInt("count", PAGE_SIZE), discovery = discovery)
                 val top = run.getJSONArray("top")
-                val case = "profile $i / $mode / $method"
+                val case = "profile $i / $mode / $method" + if (discovery) " / discovery" else ""
+                if (discovery) assertTrue(case, result.picks.none { it.film.id in index.head })
                 assertEquals(case, run.getInt("candidates"), result.candidates)
                 assertEquals(case, top.length(), result.picks.size)
                 result.picks.forEachIndexed { k, pick ->

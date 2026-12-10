@@ -33,8 +33,12 @@ data class Library(val index: FilmIndex, val saved: Set<Int>, val ratings: Map<I
     fun film(id: Int): Film? = index.byId[id] ?: legacyFilms[id]
 }
 
-/** Home screen state: the last finished ranking stays visible while a newer one is computed. */
-data class Recommendations(val ranking: Ranking? = null, val computing: Boolean = true, val failed: Boolean = false)
+/**
+ * Home screen state: the last finished ranking stays visible while a newer one is computed. [discoveries] is the
+ * «Открытия» shelf: films outside the head of the catalogue that the profile recommends, minus the first page.
+ */
+data class Recommendations(val ranking: Ranking? = null, val computing: Boolean = true, val failed: Boolean = false,
+                           val discoveries: List<Pick> = emptyList())
 
 private data class RankingInput(val index: FilmIndex, val ratings: Map<Int, Double>, val personal: Boolean, val mode: Mode,
                                 val favorites: Set<String>)
@@ -71,18 +75,30 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     private suspend fun recommend(input: RankingInput, count: Int) {
         mutableRecommendations.update { it.copy(computing = true, failed = false) }
         try {
-            val ranking = withContext(Dispatchers.Default) {
+            val (ranking, discoveries) = withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                rank(input.index, input.ratings, input.personal, input.mode, count = count, favorites = input.favorites) {
-                    job.ensureActive()
-                }
+                val checkpoint = { job.ensureActive() }
+                val ranking = rank(input.index, input.ratings, input.personal, input.mode, count = count,
+                    favorites = input.favorites, checkpoint = checkpoint)
+                ranking to discoveries(input, ranking, checkpoint)
             }
-            mutableRecommendations.value = Recommendations(ranking, computing = false)
+            mutableRecommendations.value = Recommendations(ranking, computing = false, discoveries = discoveries)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             mutableRecommendations.update { it.copy(computing = false, failed = true) }
         }
+    }
+
+    /**
+     * Up to a page of discoveries that the first page of [ranking] does not already show (research/evaluate32.py
+     * main+shelf@full). The scan always goes 32 edges deep: most near neighbours of a liked film are in the head.
+     */
+    private fun discoveries(input: RankingInput, ranking: Ranking, checkpoint: () -> Unit): List<Pick> {
+        if (!input.personal) return emptyList()
+        val shown = ranking.picks.take(PAGE_SIZE).mapTo(HashSet()) { it.film.id }
+        return rank(input.index, input.ratings, true, Mode.Full, count = 2 * PAGE_SIZE, favorites = input.favorites,
+            discovery = true, checkpoint = checkpoint).picks.filter { it.film.id !in shown }.take(PAGE_SIZE)
     }
 
     /** Recomputes the selection with the current profile, e.g. after a failure. */

@@ -1,0 +1,5 @@
+12-08 17:47:53.548 22657 22675 I KadrStartup: run 0: settings 64 ms, profile 0 ms, content asset 138 ms, films 221 ms, similar 25 ms, index 87 ms, head 15 ms, total 554 ms
+12-08 17:47:54.077 22657 22675 I KadrStartup: run 1: settings 1 ms, profile 0 ms, content asset 100 ms, films 318 ms, similar 29 ms, index 71 ms, head 7 ms, total 528 ms
+12-08 17:47:54.452 22657 22675 I KadrStartup: run 2: settings 1 ms, profile 0 ms, content asset 135 ms, films 168 ms, similar 17 ms, index 43 ms, head 6 ms, total 373 ms
+12-08 17:47:54.781 22657 22675 I KadrStartup: run 3: settings 0 ms, profile 0 ms, content asset 106 ms, films 160 ms, similar 16 ms, index 41 ms, head 4 ms, total 329 ms
+12-08 17:47:55.150 22657 22675 I KadrStartup: run 4: settings 1 ms, profile 0 ms, content asset 117 ms, films 177 ms, similar 26 ms, index 40 ms, head 5 ms, total 369 ms

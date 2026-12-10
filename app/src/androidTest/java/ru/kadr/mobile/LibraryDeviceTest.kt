@@ -20,31 +20,89 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class LibraryDeviceTest {
-    @Test fun bundledDatabaseMatchesImportedCatalog() {
+    /** The JSON package of the bundled catalogue, carried by the test APK only. */
+    private val testAssets get() = InstrumentationRegistry.getInstrumentation().context.assets
+
+    private fun model(app: Application, database: CatalogDatabase, store: ViewModelStore, prefs: String): LibraryModel {
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = store }
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                LibraryModel(app, database, app.getSharedPreferences(prefs, 0)) as T
+        }
+        return ViewModelProvider(owner, factory)[LibraryModel::class.java]
+    }
+
+    /** A new installation reads the catalogue from the APK asset and keeps only the profile in Room. */
+    @Test fun freshDatabaseUsesTheBundledCatalogue() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         check(app.packageName.endsWith(".qa"))
-        val name = "seed-test-" + java.util.UUID.randomUUID() + ".db"
-        val expected = app.assets.open(CATALOG_ASSET).use(::readCatalog)
-        fun withDatabase(check: (CatalogDatabase) -> Unit) {
-            val database = CatalogDatabase.builder(app, name).build()
-            try { check(database) } finally { database.close() }
-        }
+        val name = "fresh-test-" + java.util.UUID.randomUUID() + ".db"
+        val expected = testAssets.open(CATALOG_ASSET).use(::readCatalog)
+        val store = ViewModelStore()
+        var database = CatalogDatabase.builder(app, name).build()
         try {
-            withDatabase { database ->
-                val dao = database.catalog()
-                assertEquals(expected.version, dao.setting("version"))
-                assertEquals(expected.version, dao.setting("bundled"))
-                assertEquals(expected.movies.sortedBy { it.id }, dao.movies())
-                assertEquals(expected.edges.sortedWith(compareBy(Neighbor::source, Neighbor::position)), dao.edges())
-                assertTrue(dao.profile().isEmpty())
-                dao.put(Personal(IMPORT_OFFSET + 1, saved = true, rating = 4.5))
-                dao.put(Setting("mode", "custom"))
+            val library = withTimeout(30000) {
+                model(app, database, store, "fresh-test").library.filterNotNull().first()
             }
-            withDatabase { reopened ->
-                assertEquals(Personal(IMPORT_OFFSET + 1, true, 4.5), reopened.catalog().person(IMPORT_OFFSET + 1))
-                assertEquals("custom", reopened.catalog().setting("mode"))
-            }
+            assertEquals(expected.movies.size, library.index.catalog.size)
+            assertEquals(expected.version, library.availableVersion)
+            assertEquals(expected.version, database.catalog().setting("bundled"))
+            assertEquals(expected.edges.groupBy { it.source }, library.index.neighbors)
+            assertFalse(database.catalog().hasCatalogue())
+            database.catalog().put(Personal(IMPORT_OFFSET + 1, saved = true, rating = 4.5))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
+            database.close()
+            database = CatalogDatabase.builder(app, name).build()
+            assertEquals(Personal(IMPORT_OFFSET + 1, true, 4.5), database.catalog().person(IMPORT_OFFSET + 1))
         } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
+            database.close()
+            app.deleteDatabase(name)
+        }
+    }
+
+    /**
+     * 0.7 → this build: 0.7 copied the bundled catalogue into Room (11 198 films, 358 336 edges). The first start drops
+     * that copy, compacts the file and keeps the profile. The time to the first library goes to logcat "KadrStartup".
+     * Building the 0.7 database takes about 1.5 minutes, so it runs with the start-up measurements only
+     * (-Pandroid.testInstrumentationRunnerArguments.kadrStartup=true).
+     */
+    @Test fun versionSevenDatabaseDropsTheCopiedCatalogue() = runBlocking {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("kadrStartup") == "true")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".qa"))
+        val name = "copy-test-" + java.util.UUID.randomUUID() + ".db"
+        val expected = testAssets.open(CATALOG_ASSET).use(::readCatalog)
+        val toy = IMPORT_OFFSET + 1
+        var database = CatalogDatabase.builder(app, name).build()
+        val store = ViewModelStore()
+        try {
+            database.runInTransaction {
+                val dao = database.catalog()
+                dao.insertMovies(expected.movies)
+                dao.insertEdges(expected.edges)
+                dao.put(Setting("version", expected.version))
+                dao.put(Setting("bundled", expected.version))
+                dao.put(Setting("welcome", "true"))
+                dao.put(Personal(toy, saved = true, rating = 3.5, ratedAt = 1, savedAt = 2))
+            }
+            database.close()
+            val before = app.getDatabasePath(name).length()
+            database = CatalogDatabase.builder(app, name).build()
+            val start = android.os.SystemClock.elapsedRealtime()
+            val library = withTimeout(60000) { model(app, database, store, "copy-test").library.filterNotNull().first() }
+            val elapsed = android.os.SystemClock.elapsedRealtime() - start
+            android.util.Log.i("KadrStartup", "0.7 upgrade: $elapsed ms to the library, database ${before / 1024} KiB → " +
+                "${app.getDatabasePath(name).length() / 1024} KiB")
+            assertEquals(expected.movies.size, library.index.catalog.size)
+            assertEquals(3.5, library.catalogRatings.getValue(toy), 0.0)
+            assertTrue(toy in library.saved)
+            assertFalse(database.catalog().hasCatalogue())
+            assertTrue(app.getDatabasePath(name).length() < before / 4)
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
+            database.close()
             app.deleteDatabase(name)
         }
     }
@@ -111,13 +169,15 @@ class LibraryDeviceTest {
                     LibraryModel(app, database, app.getSharedPreferences("upgrade-test", 0)) as T
             }
             val model = ViewModelProvider(owner, factory)[LibraryModel::class.java]
-            val expected = app.assets.open(CATALOG_ASSET).use(::readCatalog)
+            val expected = testAssets.open(CATALOG_ASSET).use(::readCatalog)
             val upgraded = withTimeout(60000) { model.library.filterNotNull().first { it.index.catalog.size == expected.movies.size } }
             assertEquals(expected.version, upgraded.availableVersion)
             assertEquals(expected.version, database.catalog().setting("bundled"))
             assertEquals(4.0, upgraded.catalogRatings.getValue(toy), 0.0)
             assertTrue(toy in upgraded.saved)
             assertEquals(10, upgraded.index.byId.getValue(toy).facts.votes.size)
+            // The MovieLens 1M rows of 0.6 are gone: the catalogue is read from the APK.
+            assertFalse(database.catalog().hasCatalogue())
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
             database.close()
@@ -131,7 +191,7 @@ class LibraryDeviceTest {
         val database = Room.inMemoryDatabaseBuilder(app,CatalogDatabase::class.java).build()
         val preferences = app.getSharedPreferences("migration-test",0)
         preferences.edit().putBoolean("saved_3",true).putInt("rating_3",5).commit()
-        val size = app.assets.open(CATALOG_ASSET).use(::readCatalog).movies.size
+        val size = testAssets.open(CATALOG_ASSET).use(::readCatalog).movies.size
         val store = ViewModelStore()
         val owner = object: ViewModelStoreOwner { override val viewModelStore = store }
         val factory = object: ViewModelProvider.Factory {
@@ -158,7 +218,7 @@ class LibraryDeviceTest {
             model.toggle(id); model.rate(id, 4.5)
             until { id in it.saved && it.catalogRatings[id] == 4.5 }
             val source = File(app.cacheDir, "default-package.json")
-            app.assets.open(CATALOG_ASSET).use { input -> source.outputStream().use { input.copyTo(it) } }
+            testAssets.open(CATALOG_ASSET).use { input -> source.outputStream().use { input.copyTo(it) } }
             suspend fun importFile(file: File) {
                 model.import(Uri.fromFile(file))
                 withTimeout(30000) { model.importing.first { !it } }

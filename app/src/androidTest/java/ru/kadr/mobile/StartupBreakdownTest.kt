@@ -28,12 +28,15 @@ class StartupBreakdownTest {
                 return block().also { times[name] = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000 }
             }
             val total = SystemClock.elapsedRealtimeNanos()
-            val version = step("settings") { dao.settings().associate { it.name to it.value }.getValue("version") }
-            val rows = step("movies") { dao.movies() }
-            val edges = step("edges") { dao.edges().groupBy { it.source } }
-            val films = step("facts+votes") { catalogFilms(rows, version, assets) }
-            val similar = step("similar") { catalogSimilar(assets, rows.mapTo(HashSet()) { it.id }) }
-            val index = step("index") { FilmIndex(films, edges, rows.associate { it.id to it.popularity }, similar) }
+            val settings = step("settings") { dao.settings().associate { it.name to it.value } }
+            step("profile") { dao.profile().size }
+            val content = step("content asset") { bundledContent(assets) }
+            // A fresh test installation has no settings yet; the app would write the bundled version first.
+            val version = settings["version"] ?: content.version
+            val rows = content.movies
+            val films = step("films") { catalogFilms(rows, version, content) }
+            val similar = step("similar") { content.similar(rows.mapTo(HashSet()) { it.id }) }
+            val index = step("index") { FilmIndex(films, content.neighbors, rows.associate { it.id to it.popularity }, similar) }
             step("head") { index.head.size }
             times["total"] = (SystemClock.elapsedRealtimeNanos() - total) / 1_000_000
             val line = "run $run: " + times.entries.joinToString { "${it.key} ${it.value} ms" }

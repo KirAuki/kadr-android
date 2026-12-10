@@ -20,6 +20,8 @@ android {
         buildTypes.configureEach { applicationIdSuffix = ".qa" }
     }
     buildFeatures { compose = true; buildConfig = true }
+    // The JSON sources stay in the repository for the research scripts; the APK carries them packed (packContent).
+    androidResources { ignoreAssetsPatterns += listOf("film-facts.json", "film-similar.json") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -63,30 +65,37 @@ val prepareMovieLens = tasks.register("prepareMovieLens") {
         check(node.waitFor() == 0) { "research/prepare32.mjs failed" }
     }
 }
-val seedDatabase = layout.buildDirectory.file("generated/movielens/seed/catalog.db")
-val generateCatalogDatabase = tasks.register<Exec>("generateCatalogDatabase") {
+val contentAsset = layout.buildDirectory.file("generated/movielens/content/film-content.bin")
+val packContent = tasks.register<Exec>("packContent") {
     dependsOn(prepareMovieLens)
-    val script = rootProject.file("research/seed-database.mjs")
-    val catalog = researchData.resolve("ml-32m.kadr.json")
-    inputs.files(script, catalog)
-    outputs.file(seedDatabase)
-    val output = seedDatabase.get().asFile
+    val script = rootProject.file("research/pack-content.mjs")
+    val sources = listOf(researchData.resolve("ml-32m.kadr.json"), file("src/main/assets/film-facts.json"),
+        researchData.resolve("ml-32m.stats.json"), file("src/main/assets/film-similar.json"))
+    inputs.files(listOf(script) + sources)
+    outputs.file(contentAsset)
+    val output = contentAsset.get().asFile
     doFirst { output.parentFile.mkdirs() }
-    commandLine("node", script, catalog, output)
+    commandLine(listOf("node", script.path) + sources.map { it.path } + output.path)
 }
 
 val bundledAssets = layout.buildDirectory.dir("generated/movielens/assets")
 val bundleMovieLens = tasks.register<Sync>("bundleMovieLens") {
-    dependsOn(prepareMovieLens)
-    from(researchData) { include(catalogFiles) }
-    from(generateCatalogDatabase)
+    from(packContent)
     into(bundledAssets)
+}
+// The JSON package goes into the test APK only: device tests import it and compare the catalogue with it.
+val testAssets = layout.buildDirectory.dir("generated/movielens/test-assets")
+val bundleTestPackage = tasks.register<Sync>("bundleTestPackage") {
+    dependsOn(prepareMovieLens)
+    from(researchData) { include("ml-32m.kadr.json") }
+    into(testAssets)
 }
 // AGP 9 accepts generated directories only through the Variant API; preBuild keeps the Sync ahead of asset merging.
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addStaticSourceDirectory(bundledAssets.get().asFile.path)
+    variant.androidTest?.sources?.assets?.addStaticSourceDirectory(testAssets.get().asFile.path)
 }
-tasks.named("preBuild") { dependsOn(bundleMovieLens) }
+tasks.named("preBuild") { dependsOn(bundleMovieLens, bundleTestPackage) }
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")

@@ -27,7 +27,8 @@ data class Setting(@PrimaryKey val name: String, val value: String)
 
 @Dao
 interface CatalogDao {
-    @Query("SELECT EXISTS(SELECT 1 FROM movies WHERE id >= 1000000)") fun hasMovieLens(): Boolean
+    /** A MovieLens catalogue in Room: an imported one, or the bundled one of builds up to 0.7. */
+    @Query("SELECT EXISTS(SELECT 1 FROM movies WHERE id >= 1000000) OR EXISTS(SELECT 1 FROM neighbors)") fun hasCatalogue(): Boolean
     @Query("SELECT * FROM movies WHERE id >= 1000000 ORDER BY id") fun movies(): List<MovieRecord>
     @Query("SELECT * FROM neighbors ORDER BY source,position") fun edges(): List<Neighbor>
     @Query("SELECT * FROM personal WHERE id = :id") fun person(id: Int): Personal?
@@ -86,7 +87,6 @@ abstract class CatalogDatabase : RoomDatabase() {
         @Volatile private var instance: CatalogDatabase? = null
         internal fun builder(context: Context, name: String) =
             Room.databaseBuilder(context.applicationContext, CatalogDatabase::class.java, name)
-                .createFromAsset("catalog.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun open(context: Context): CatalogDatabase = instance ?: synchronized(this) {

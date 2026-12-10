@@ -144,7 +144,7 @@ class DiscoveryDeviceTest {
             await("Ваш вечер.")
             tap("Каталог")
             await("Найдите свой фильм")
-            val size = InstrumentationRegistry.getInstrumentation().targetContext.assets.open(CATALOG_ASSET).use(::readCatalog).movies.size
+            val size = InstrumentationRegistry.getInstrumentation().context.assets.open(CATALOG_ASSET).use(::readCatalog).movies.size
             ui.onNodeWithText("Найдено: $size").assertExists()
             tap("Настройки")
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Стенд исследования"))

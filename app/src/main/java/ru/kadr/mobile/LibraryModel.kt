@@ -6,8 +6,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.Executors
 
 private val legacyFilms = films.associateBy { it.id }
@@ -53,6 +51,11 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     val message = MutableStateFlow("")
     val importing = MutableStateFlow(false)
     private var currentIndex: FilmIndex? = null
+    /**
+     * The bundled catalogue, read once on the worker thread: films, edges and facts (FilmContent). Declared before
+     * init: load() runs on the worker right away and must find the delegate assigned.
+     */
+    private val bundle by lazy { bundledContent(getApplication<Application>().assets) }
     private val retry = MutableStateFlow(0)
     /** Pages of the selection requested by the list; profile changes keep the depth so the list does not jump. */
     private val pages = MutableStateFlow(1)
@@ -149,19 +152,25 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     }
 
     /**
-     * Fills an empty database from the APK catalogue, and replaces the catalogue once after an app update brings a new
-     * one (0.6 → 0.7: MovieLens 1M → 32M). A package imported in the settings stays until the next such update.
-     * Ratings, the watchlist and marks are kept: MovieLens IDs are the same in both editions.
+     * The bundled catalogue is read from the APK asset, never copied into Room; the database keeps the profile and an
+     * imported catalogue. An app update with another bundled catalogue (0.6 → 0.7: MovieLens 1M → 32M) switches to it
+     * once and drops an imported one. Ratings, the watchlist and marks are kept: MovieLens IDs are the same in both
+     * editions. Builds up to 0.7 stored the bundled catalogue in Room as well; those rows are removed once.
      */
     fun load() = execute {
-        val assets = getApplication<Application>().assets
-        val bundled = bundledVersion(assets)
-        fun stale() = !dao.hasMovieLens() || dao.setting("bundled") != bundled
-        val seed = if (stale()) assets.open(CATALOG_ASSET).use(::readCatalog) else null
+        val bundled = bundle.version
+        var compact = false
         db.runInTransaction {
-            if (seed != null && stale()) {
-                writeCatalog(seed)
+            if (dao.setting("bundled") != bundled) {
+                compact = dao.hasCatalogue()
+                dao.clearEdges()
+                dao.clearImported()
+                dao.put(Setting("version", bundled))
                 dao.put(Setting("bundled", bundled))
+            } else if (dao.setting("version") == bundled && dao.hasCatalogue()) {
+                compact = true
+                dao.clearEdges()
+                dao.clearImported()
             }
             if (dao.setting("welcome") == null) {
                 for (f in films) {
@@ -173,27 +182,20 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
                 dao.put(Setting("welcome", "true"))
             }
         }
+        // The 0.7 catalogue rows took about 15 MB of the database file.
+        if (compact) db.openHelper.writableDatabase.execSQL("VACUUM")
         refresh(true)
-    }
-
-    private fun writeCatalog(pack: CatalogPackage) {
-        dao.clearEdges()
-        dao.clearImported()
-        dao.insertMovies(pack.movies)
-        dao.insertEdges(pack.edges)
-        dao.put(Setting("version", pack.version))
     }
 
     private fun refresh(rebuild: Boolean = false) {
         val settings = dao.settings().associate { it.name to it.value }
+        val version = settings.getValue("version")
         if (rebuild || currentIndex == null) {
-            val assets = getApplication<Application>().assets
-            val rows = dao.movies()
-            // The two asset parses and the Room edge query are independent: overlapping them saves ~100 ms at start-up.
-            val films = CompletableFuture.supplyAsync { catalogFilms(rows, settings.getValue("version"), assets) }
-            val similar = CompletableFuture.supplyAsync { catalogSimilar(assets, rows.mapTo(HashSet()) { it.id }) }
-            val edges = dao.edges().groupBy { it.source }
-            currentIndex = FilmIndex(films.result(), edges, rows.associate { it.id to it.popularity }, similar.result())
+            val bundled = version == bundle.version
+            val rows = if (bundled) bundle.movies else dao.movies()
+            val edges = if (bundled) bundle.neighbors else dao.edges().groupBy { it.source }
+            currentIndex = FilmIndex(catalogFilms(rows, version, bundle), edges, rows.associate { it.id to it.popularity },
+                bundle.similar(rows.mapTo(HashSet()) { it.id }))
         }
         val index = checkNotNull(currentIndex)
         val profile = dao.profile().filter { it.id in index.byId || it.id in legacyFilms }
@@ -202,7 +204,7 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         val hidden = profile.filter { it.hidden }.sortedWith(compareByDescending<Personal> { it.hiddenAt }.thenBy { it.id })
         mutableLibrary.value = Library(index, saved.map { it.id }.toSet(), rated.associate { it.id to it.rating },
             settings["personal"] != "false", Mode.entries.find { it.name == settings["mode"] } ?: Mode.Auto,
-            settings.getValue("version"), rated.map { it.id }, saved.map { it.id }, saved.associate { it.id to it.savedAt },
+            version, rated.map { it.id }, saved.map { it.id }, saved.associate { it.id to it.savedAt },
             introDone = settings["intro"] != null || profile.isNotEmpty(),
             hiddenOrder = hidden.map { it.id }, favorites = dao.favorites())
     }
@@ -266,7 +268,16 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
                 val pack = getApplication<Application>().contentResolver.openInputStream(uri)?.use(::readCatalog)
                     ?: error("Не удалось открыть файл")
                 db.runInTransaction {
-                    if (dao.setting("version") != pack.version) writeCatalog(pack)
+                    if (dao.setting("version") != pack.version) {
+                        dao.clearEdges()
+                        dao.clearImported()
+                        // The bundled package itself only switches back to the APK catalogue.
+                        if (pack.version != bundle.version) {
+                            dao.insertMovies(pack.movies)
+                            dao.insertEdges(pack.edges)
+                        }
+                        dao.put(Setting("version", pack.version))
+                    }
                 }
                 refresh(true)
                 message.value = "Загружено фильмов: " + pack.movies.size
@@ -276,12 +287,5 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     override fun onCleared() { worker.close(); super.onCleared() }
 }
 
-/** Version of the APK catalogue: the first 12 hex digits of its SHA-256, recorded in the statistics file. */
-internal fun bundledVersion(assets: android.content.res.AssetManager): String =
-    assets.open(STATS_ASSET).bufferedReader(Charsets.UTF_8).use { org.json.JSONObject(it.readText()) }.getString("dataset").take(12)
-
 /** Rounds to the nearest half star within 0…5; 0 means no rating. */
 internal fun halfStars(score: Double): Double = (Math.round(score.coerceIn(0.0, 5.0) * 2) / 2.0)
-
-/** Waits for the value and rethrows the original failure, so the error message shown to the user stays readable. */
-private fun <T> CompletableFuture<T>.result(): T = try { join() } catch (e: CompletionException) { throw e.cause ?: e }

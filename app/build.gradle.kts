@@ -20,6 +20,14 @@ android {
         buildTypes.configureEach { applicationIdSuffix = ".qa" }
     }
     buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        release {
+            // R8 drops unused Compose and Kotlin code; resource shrinking drops pictures nothing references.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
     // The JSON sources stay in the repository for the research scripts; the APK carries them packed (packContent).
     androidResources { ignoreAssetsPatterns += listOf("film-facts.json", "film-similar.json") }
     compileOptions {

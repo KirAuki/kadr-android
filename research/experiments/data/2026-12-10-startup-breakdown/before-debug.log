@@ -1,0 +1,5 @@
+12-08 17:31:01.771 20486 20500 I KadrStartup: run 0: settings 170 ms, movies 44 ms, edges 318 ms, facts+votes 589 ms, similar 561 ms, index 86 ms, head 15 ms, total 1787 ms
+12-08 17:31:03.212 20486 20500 I KadrStartup: run 1: settings 1 ms, movies 9 ms, edges 310 ms, facts+votes 589 ms, similar 466 ms, index 55 ms, head 7 ms, total 1441 ms
+12-08 17:31:04.618 20486 20500 I KadrStartup: run 2: settings 1 ms, movies 22 ms, edges 329 ms, facts+votes 516 ms, similar 494 ms, index 36 ms, head 5 ms, total 1405 ms
+12-08 17:31:05.980 20486 20500 I KadrStartup: run 3: settings 1 ms, movies 13 ms, edges 323 ms, facts+votes 502 ms, similar 478 ms, index 38 ms, head 5 ms, total 1362 ms
+12-08 17:31:07.352 20486 20500 I KadrStartup: run 4: settings 0 ms, movies 12 ms, edges 314 ms, facts+votes 519 ms, similar 478 ms, index 41 ms, head 4 ms, total 1371 ms

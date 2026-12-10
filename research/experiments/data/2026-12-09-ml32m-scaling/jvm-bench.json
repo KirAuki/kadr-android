@@ -1,0 +1,263 @@
+{
+  "java": "25.0.4.1",
+  "rank_version": "kadr-rank-3",
+  "catalogs": [
+    {
+      "movies": 5607,
+      "minRatings": 500,
+      "heapBytes": 12500456,
+      "edges": 179424,
+      "timings": {
+        "full/Economy/Hybrid": {
+          "p95Ms": 0.3992,
+          "maxMs": 1.1433,
+          "medianMs": 0.0858
+        },
+        "short/Economy/Hybrid": {
+          "p95Ms": 0.0507,
+          "maxMs": 3.5728,
+          "medianMs": 0.0347
+        },
+        "short/Auto/Popularity": {
+          "p95Ms": 0.0139,
+          "maxMs": 0.625,
+          "medianMs": 0.0114
+        },
+        "full/Auto/Popularity": {
+          "p95Ms": 0.246,
+          "maxMs": 0.9099,
+          "medianMs": 0.1336
+        },
+        "full/Auto/Hybrid": {
+          "p95Ms": 0.5304,
+          "maxMs": 1.8978,
+          "medianMs": 0.146
+        },
+        "full/Full/Hybrid": {
+          "p95Ms": 0.9926,
+          "maxMs": 2.3624,
+          "medianMs": 0.3392
+        },
+        "short/Auto/Hybrid": {
+          "p95Ms": 0.0457,
+          "maxMs": 0.2238,
+          "medianMs": 0.0346
+        },
+        "short/Full/Hybrid": {
+          "p95Ms": 0.3205,
+          "maxMs": 1.5605,
+          "medianMs": 0.266
+        }
+      },
+      "indexBuildMs": 22.9871,
+      "histories": 1000,
+      "meanHistory": 123.035
+    },
+    {
+      "movies": 11198,
+      "minRatings": 100,
+      "heapBytes": 24375520,
+      "edges": 358336,
+      "timings": {
+        "full/Economy/Hybrid": {
+          "p95Ms": 0.6058,
+          "maxMs": 1.6584,
+          "medianMs": 0.1998
+        },
+        "short/Economy/Hybrid": {
+          "p95Ms": 0.1412,
+          "maxMs": 0.2844,
+          "medianMs": 0.119
+        },
+        "short/Auto/Popularity": {
+          "p95Ms": 0.0496,
+          "maxMs": 0.1212,
+          "medianMs": 0.0468
+        },
+        "full/Auto/Popularity": {
+          "p95Ms": 0.0685,
+          "maxMs": 0.7584,
+          "medianMs": 0.0241
+        },
+        "full/Auto/Hybrid": {
+          "p95Ms": 0.8818,
+          "maxMs": 2.5375,
+          "medianMs": 0.2633
+        },
+        "full/Full/Hybrid": {
+          "p95Ms": 1.186,
+          "maxMs": 7.2493,
+          "medianMs": 0.4248
+        },
+        "short/Auto/Hybrid": {
+          "p95Ms": 0.1349,
+          "maxMs": 0.2709,
+          "medianMs": 0.1053
+        },
+        "short/Full/Hybrid": {
+          "p95Ms": 0.963,
+          "maxMs": 1.7352,
+          "medianMs": 0.4451
+        }
+      },
+      "indexBuildMs": 15.5558,
+      "histories": 1000,
+      "meanHistory": 128.647
+    },
+    {
+      "movies": 21247,
+      "minRatings": 20,
+      "heapBytes": 44009424,
+      "edges": 677287,
+      "timings": {
+        "full/Economy/Hybrid": {
+          "p95Ms": 0.2263,
+          "maxMs": 0.9559,
+          "medianMs": 0.05
+        },
+        "short/Economy/Hybrid": {
+          "p95Ms": 0.028,
+          "maxMs": 0.5248,
+          "medianMs": 0.0181
+        },
+        "short/Auto/Popularity": {
+          "p95Ms": 0.0091,
+          "maxMs": 0.018,
+          "medianMs": 0.0053
+        },
+        "full/Auto/Popularity": {
+          "p95Ms": 0.0804,
+          "maxMs": 0.3549,
+          "medianMs": 0.0295
+        },
+        "full/Auto/Hybrid": {
+          "p95Ms": 0.3604,
+          "maxMs": 1.3643,
+          "medianMs": 0.0978
+        },
+        "full/Full/Hybrid": {
+          "p95Ms": 0.7084,
+          "maxMs": 1.9586,
+          "medianMs": 0.2525
+        },
+        "short/Auto/Hybrid": {
+          "p95Ms": 0.0241,
+          "maxMs": 0.0523,
+          "medianMs": 0.0175
+        },
+        "short/Full/Hybrid": {
+          "p95Ms": 0.2251,
+          "maxMs": 1.7704,
+          "medianMs": 0.1432
+        }
+      },
+      "indexBuildMs": 22.9431,
+      "histories": 1000,
+      "meanHistory": 130.309
+    },
+    {
+      "movies": 28951,
+      "minRatings": 10,
+      "heapBytes": 58037008,
+      "edges": 901967,
+      "timings": {
+        "full/Economy/Hybrid": {
+          "p95Ms": 0.293,
+          "maxMs": 1.8272,
+          "medianMs": 0.0523
+        },
+        "short/Economy/Hybrid": {
+          "p95Ms": 0.0277,
+          "maxMs": 3.8678,
+          "medianMs": 0.0186
+        },
+        "short/Auto/Popularity": {
+          "p95Ms": 0.0095,
+          "maxMs": 0.0222,
+          "medianMs": 0.0088
+        },
+        "full/Auto/Popularity": {
+          "p95Ms": 0.2436,
+          "maxMs": 0.6286,
+          "medianMs": 0.1404
+        },
+        "full/Auto/Hybrid": {
+          "p95Ms": 0.8863,
+          "maxMs": 2.1632,
+          "medianMs": 0.262
+        },
+        "full/Full/Hybrid": {
+          "p95Ms": 1.131,
+          "maxMs": 2.3914,
+          "medianMs": 0.4163
+        },
+        "short/Auto/Hybrid": {
+          "p95Ms": 0.0252,
+          "maxMs": 0.045,
+          "medianMs": 0.0177
+        },
+        "short/Full/Hybrid": {
+          "p95Ms": 0.2063,
+          "maxMs": 0.4518,
+          "medianMs": 0.1327
+        }
+      },
+      "indexBuildMs": 26.6418,
+      "histories": 1000,
+      "meanHistory": 130.626
+    },
+    {
+      "movies": 80190,
+      "minRatings": 1,
+      "heapBytes": 117563360,
+      "edges": 1573786,
+      "timings": {
+        "full/Economy/Hybrid": {
+          "p95Ms": 0.2612,
+          "maxMs": 1.0805,
+          "medianMs": 0.0546
+        },
+        "short/Economy/Hybrid": {
+          "p95Ms": 0.0315,
+          "maxMs": 0.1107,
+          "medianMs": 0.0204
+        },
+        "short/Auto/Popularity": {
+          "p95Ms": 0.0094,
+          "maxMs": 0.0285,
+          "medianMs": 0.0087
+        },
+        "full/Auto/Popularity": {
+          "p95Ms": 0.0728,
+          "maxMs": 0.3302,
+          "medianMs": 0.0245
+        },
+        "full/Auto/Hybrid": {
+          "p95Ms": 0.4143,
+          "maxMs": 3.1936,
+          "medianMs": 0.1064
+        },
+        "full/Full/Hybrid": {
+          "p95Ms": 0.6879,
+          "maxMs": 2.2339,
+          "medianMs": 0.2675
+        },
+        "short/Auto/Hybrid": {
+          "p95Ms": 0.0313,
+          "maxMs": 0.0726,
+          "medianMs": 0.0193
+        },
+        "short/Full/Hybrid": {
+          "p95Ms": 0.2256,
+          "maxMs": 1.782,
+          "medianMs": 0.1339
+        }
+      },
+      "indexBuildMs": 81.375,
+      "histories": 1000,
+      "meanHistory": 130.985
+    }
+  ],
+  "vm": "OpenJDK 64-Bit Server VM",
+  "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD"
+}

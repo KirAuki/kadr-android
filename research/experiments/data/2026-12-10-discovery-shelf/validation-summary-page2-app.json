@@ -1,0 +1,52 @@
+{
+  "rank_version": "kadr-rank-4",
+  "split": "validation",
+  "profiles": 5000,
+  "source": "cf12b74f9ad4b94a011f079e26d4270a",
+  "content_version": "9c209fa8ec2c",
+  "content_weight": 0.1,
+  "head_min_ratings": 1939,
+  "tail_below": 100,
+  "catalogs": [
+    {
+      "minRatings": 100,
+      "file": "catalog-ge100.kadr.json",
+      "version": "3206fa039f0d",
+      "movies": 11198,
+      "edges": 358336,
+      "withNeighbors": 11198,
+      "withoutGenres": 38,
+      "bytes": 7090058,
+      "metrics": {
+        "page2": {
+          "runs": 10000,
+          "ndcg10": 0.05588730706634867,
+          "ndcg10_se": 0.0010280793561390773,
+          "recall10": 0.04233078435850003,
+          "ndcg10_in": 0.05601618839861752,
+          "candidates": 200,
+          "nonhead_share": 0.15621,
+          "novelty": 3.9431709842020966,
+          "logvotes": 9.255574713225064,
+          "coverage": 0.5743882836220754,
+          "python_ms_median": 0.61875,
+          "python_ms_p95": 2.65,
+          "short": 0.03574630952804404,
+          "full": 0.07602830460465329,
+          "psr10": 0.03218304696496291,
+          "psr10_se": 0.0008393643368217587,
+          "recall10_head": 0.046192372607118365,
+          "recall10_head_se": 0.0010049414555764987,
+          "runs_head": 9884,
+          "recall10_mid": 0.00775733222622776,
+          "recall10_mid_se": 0.000854339767133477,
+          "runs_mid": 5130,
+          "recall10_tail": 0.0,
+          "recall10_tail_se": 0.0,
+          "runs_tail": 1092
+        }
+      },
+      "seconds": 3.0
+    }
+  ]
+}

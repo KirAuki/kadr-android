@@ -1,0 +1,65 @@
+{
+  "sourceHash": "cf12b74f9ad4b94a011f079e26d4270a",
+  "split": "kadr-v1",
+  "trainUsers": 160862,
+  "heldUsers": 40086,
+  "validation": 20018,
+  "likes": 12719706,
+  "pairWork": 2999975050,
+  "catalogs": [
+    {
+      "minRatings": 500,
+      "file": "catalog-ge500.kadr.json",
+      "version": "ef46100bb07d",
+      "movies": 5607,
+      "edges": 179424,
+      "withNeighbors": 5607,
+      "withoutGenres": 10,
+      "bytes": 3525140
+    },
+    {
+      "minRatings": 100,
+      "file": "catalog-ge100.kadr.json",
+      "version": "3206fa039f0d",
+      "movies": 11198,
+      "edges": 358336,
+      "withNeighbors": 11198,
+      "withoutGenres": 38,
+      "bytes": 7090058
+    },
+    {
+      "minRatings": 20,
+      "file": "catalog-ge20.kadr.json",
+      "version": "ad3926b99ae4",
+      "movies": 21247,
+      "edges": 677287,
+      "withNeighbors": 21170,
+      "withoutGenres": 188,
+      "bytes": 13607241
+    },
+    {
+      "minRatings": 10,
+      "file": "catalog-ge10.kadr.json",
+      "version": "2733a145b4cc",
+      "movies": 28951,
+      "edges": 901967,
+      "withNeighbors": 28212,
+      "withoutGenres": 484,
+      "bytes": 18330164
+    },
+    {
+      "minRatings": 1,
+      "file": "catalog-ge1.kadr.json",
+      "version": "40df9e7daa1d",
+      "movies": 80190,
+      "edges": 1573786,
+      "withNeighbors": 49391,
+      "withoutGenres": 5990,
+      "bytes": 34500673
+    }
+  ],
+  "shipped": {
+    "minRatings": 100,
+    "version": "3206fa039f0d"
+  }
+}

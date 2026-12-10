@@ -1,0 +1,251 @@
+package ru.kadr.mobile
+
+import android.content.Intent
+import android.os.ParcelFileDescriptor
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Screenshot and accessibility-tree harness for the design audit (research/experiments/2026-12-11-design-audit.md).
+ * Skipped unless the run passes -Pandroid.testInstrumentationRunnerArguments.kadrAudit=<label>; the label names the
+ * device configuration (font scale, window size), which research/audit/shoot.sh sets with adb before each run.
+ *
+ * Every shot writes /sdcard/Download/kadr-audit/<label>/<scene>.png and <scene>.tsv: the accessibility nodes TalkBack
+ * would visit, in traversal order, with bounds in dp, so touch targets and labels can be checked without a person.
+ */
+class AuditScreens {
+    @get:Rule val ui = createEmptyComposeRule()
+
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private val label: String? = InstrumentationRegistry.getArguments().getString("kadrAudit")
+    private val dir get() = "/sdcard/Download/kadr-audit/$label"
+    private val db get() = CatalogDatabase.open(instrumentation.targetContext)
+
+    @Before fun gate() {
+        assumeTrue("design audit runs only with -Pandroid.testInstrumentationRunnerArguments.kadrAudit", label != null)
+        check(instrumentation.targetContext.packageName.endsWith(".qa"))
+        shell("mkdir -p $dir")
+        // Without this flag UiAutomation lists no windows, and the bottom sheets live in windows of their own.
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+    }
+
+    // --- profiles -------------------------------------------------------------------------------------------------
+
+    private fun profile(intro: Boolean, ratings: Map<Int, Double> = emptyMap(), saved: List<Int> = emptyList()) {
+        val now = System.currentTimeMillis()
+        db.runInTransaction {
+            val dao = db.catalog()
+            dao.clearPersonal(); dao.clearFavorites()
+            dao.put(Setting("welcome", "false")); dao.put(Setting("personal", "true")); dao.put(Setting("mode", Mode.Auto.name))
+            if (intro) dao.put(Setting("intro", "done")) else dao.clearSetting("intro")
+            ratings.entries.forEachIndexed { i, (id, score) ->
+                dao.put(Personal(IMPORT_OFFSET + id, rating = score, ratedAt = now - i * 60_000L))
+            }
+            saved.forEachIndexed { i, id ->
+                val row = dao.person(IMPORT_OFFSET + id) ?: Personal(IMPORT_OFFSET + id)
+                dao.put(row.copy(saved = true, savedAt = now - i * 60_000L))
+            }
+        }
+    }
+
+    /** A varied taste: classics, animation, science fiction, crime; a few low and half-star scores. */
+    private val many = linkedMapOf(
+        1 to 5.0, 2571 to 4.5, 318 to 5.0, 858 to 4.0, 1270 to 4.5, 480 to 3.5, 356 to 4.0, 2019 to 5.0, 904 to 4.5,
+        260 to 4.0, 296 to 4.5, 50 to 4.0, 3114 to 4.5, 589 to 3.5, 1097 to 3.0, 2 to 2.5, 1196 to 4.0, 1198 to 4.0,
+        541 to 4.5, 1580 to 2.0, 527 to 4.5, 593 to 4.0, 47 to 4.0, 2959 to 3.5, 4993 to 4.0, 79132 to 4.5,
+        58559 to 4.0, 1210 to 3.5, 1136 to 5.0, 2700 to 1.5)
+
+    // --- helpers --------------------------------------------------------------------------------------------------
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().readText()
+
+    private fun write(path: String, text: String) {
+        val (out, input) = instrumentation.uiAutomation.executeShellCommandRw("tee $path")
+        ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write(text.toByteArray()) }
+        ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
+    }
+
+    private fun await(text: String, timeout: Long = 30_000) =
+        ui.waitUntil(timeout) { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
+
+    private fun list() = ui.onAllNodes(hasScrollToIndexAction()).onFirst()
+
+    private fun scrollTo(text: String) = runCatching { list().performScrollToNode(hasText(text, substring = true)) }
+
+    /** Types into the only text field and closes the keyboard, so it does not cover the screenshot. */
+    private fun type(text: String) {
+        ui.onNode(hasSetTextAction()).performTextReplacement(text)
+        runCatching { ui.onNode(hasSetTextAction()).performImeAction() }
+    }
+
+    private fun why() {
+        scrollTo("Почему?")
+        ui.onAllNodesWithText("Почему?", substring = true).onFirst().performClick()
+        await("Почему этот фильм?")
+    }
+
+    private fun shot(scene: String, settle: Long = 700) {
+        ui.waitForIdle()
+        Thread.sleep(settle)
+        shell("screencap -p $dir/$scene.png")
+        write("$dir/$scene.tsv", accessibilityTree())
+    }
+
+    /** Nodes in TalkBack traversal order: what is read, whether it acts, and its size in dp. */
+    private fun accessibilityTree(): String {
+        val density = instrumentation.targetContext.resources.displayMetrics.density
+        val rows = StringBuilder("depth\tclass\ttext\tdescription\tstate\tclickable\tchecked\tselected\theading\tw_dp\th_dp\tx_dp\ty_dp\n")
+        val bounds = android.graphics.Rect()
+        fun clean(s: CharSequence?) = s?.toString()?.replace('\n', ' ')?.replace('\t', ' ').orEmpty()
+        fun visit(node: AccessibilityNodeInfo, depth: Int) {
+            if (!node.isVisibleToUser) return
+            node.getBoundsInScreen(bounds)
+            val clickable = node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+            val worth = clickable || node.text != null || node.contentDescription != null || node.isCheckable
+            if (worth) rows.append(depth).append('\t').append(node.className?.toString()?.substringAfterLast('.')).append('\t')
+                .append(clean(node.text)).append('\t').append(clean(node.contentDescription)).append('\t')
+                .append(clean(node.stateDescription)).append('\t').append(if (clickable) 1 else 0).append('\t')
+                .append(if (node.isCheckable) (if (node.isChecked) "on" else "off") else "").append('\t')
+                .append(if (node.isSelected) 1 else 0).append('\t').append(if (node.isHeading) 1 else 0).append('\t')
+                .append((bounds.width() / density).toInt()).append('\t').append((bounds.height() / density).toInt()).append('\t')
+                .append((bounds.left / density).toInt()).append('\t').append((bounds.top / density).toInt()).append('\n')
+            for (i in 0 until node.childCount) node.getChild(i)?.let { visit(it, depth + 1) }
+        }
+        val windows = instrumentation.uiAutomation.windows
+        if (windows.isEmpty()) instrumentation.uiAutomation.rootInActiveWindow?.let { visit(it, 0) }
+        windows.forEach { window ->
+            rows.append("# window ").append(window.type).append(' ').append(clean(window.title)).append('\n')
+            window.root?.let { visit(it, 0) }
+        }
+        return rows.toString()
+    }
+
+    private fun launch(film: Int = 0): ActivityScenario<MainActivity> {
+        val intent = Intent(instrumentation.targetContext, MainActivity::class.java)
+        if (film != 0) intent.putExtra(REMINDER_FILM, IMPORT_OFFSET + film)
+        return ActivityScenario.launch(intent)
+    }
+
+    private fun closeSheet() = ui.onNodeWithContentDescription("Закрыть").performClick()
+
+    // --- scenes ---------------------------------------------------------------------------------------------------
+
+    @Test fun a_emptyProfile() {
+        profile(intro = false)
+        launch().use {
+            shot("00-loading", settle = 0)
+            await("Подобрать фильмы")
+            shot("01-welcome")
+            tap("Подобрать фильмы")
+            await("Что вы уже смотрели?")
+            shot("02-first-ratings")
+            type("Матрица")
+            shot("02-first-ratings-search")
+            type("Щщщзз")
+            shot("02-first-ratings-no-results")
+            type("")
+            tap("Продолжить без новых оценок")
+            await("ПОПУЛЯРНОЕ ДЛЯ НАЧАЛА")
+            shot("03-home-empty")
+            tap("Каталог"); await("Найдите свой фильм")
+            shot("04-catalog-empty-profile")
+            tap("Коллекция"); await("Моя коллекция")
+            shot("08-collection-saved-empty")
+            tap("Оценки · 0"); shot("09-collection-rated-empty")
+            tap("Люди · 0"); shot("09-collection-people-empty")
+        }
+    }
+
+    @Test fun b_oneRating() {
+        profile(intro = true, ratings = mapOf(1 to 5.0))
+        launch().use {
+            shot("03-home-one-computing", settle = 150)
+            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ"); await("О фильме")
+            shot("03-home-one")
+            why(); shot("13-why-one")
+        }
+    }
+
+    @Test fun c_manyRatings() {
+        profile(intro = true, ratings = many, saved = listOf(4973, 2324, 1704, 3147))
+        launch().use {
+            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ"); await("О фильме")
+            shot("03-home-many")
+            list().performScrollToIndex(3); shot("03-home-many-2")
+            scrollTo("Открытия"); shot("03-home-many-discoveries")
+            list().performScrollToIndex(7); shot("03-home-many-shelves")
+            list().performScrollToIndex(0); scrollTo("Вся подборка")
+            ui.onNodeWithText("Вся подборка").performClick()
+            await("Вся подборка"); shot("03b-all-picks")
+            list().performScrollToIndex(10); shot("03b-all-picks-scrolled")
+            list().performScrollToIndex(0); ui.onNodeWithContentDescription("Назад").performClick()
+            await("О фильме")
+            why(); shot("13-why-many")
+            closeSheet()
+            scrollTo("О фильме"); tap("О фильме")
+            await("Сюжет"); shot("06-detail-featured")
+            ui.onNodeWithContentDescription("Назад").performClick()
+            tap("Каталог"); await("Найдите свой фильм")
+            shot("04-catalog")
+            type("Щщщзз")
+            await("Ничего не найдено"); shot("04-search-no-results")
+            type("подводная лодка")
+            runCatching { await("В описании сюжета", 10_000) }; shot("04-search-plot")
+            type("")
+            ui.onNodeWithContentDescription("Фильтры", substring = true).performClick()
+            await("Год выпуска"); shot("05-filters")
+            closeSheet()
+            ui.onNodeWithContentDescription("Порядок", substring = true).performClick()
+            shot("04-sort-menu")
+            instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            tap("Коллекция"); await("Моя коллекция")
+            shot("08-collection-saved")
+            ui.onNodeWithText("Оценки · ", substring = true).performClick(); shot("09-collection-rated")
+            tap("Настройки"); await("Режим подбора")
+            shot("10-settings")
+            scrollTo("Кадр 0"); shot("10-settings-bottom")
+            ui.onNodeWithText("Скрытые из подборки").performClick(); shot("10-hidden-sheet-empty")
+        }
+    }
+
+    @Test fun d_filmPages() {
+        profile(intro = true, ratings = many)
+        launch(296).use {
+            await("Криминальное чтиво")
+            shot("06-detail")
+            ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Режиссёр")); shot("06-detail-people")
+            ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Оценки зрителей")); shot("06-detail-audience")
+            ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Похожие", substring = true)); shot("06-detail-related")
+            ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Квентин Тарантино"))
+            ui.onAllNodesWithText("Квентин Тарантино").onFirst().performClick()
+            await("в каталоге"); shot("06-person-sheet")
+            closeSheet()
+            ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Ваша оценка", substring = true))
+            ui.onNodeWithText("Ваша оценка", substring = true).performClick()
+            await("Ваше впечатление"); shot("07-rating-sheet-rated")
+        }
+        launch(170355).use {
+            await("Mulholland"); shot("06-detail-no-plot-english")
+            ui.onNodeWithText("☆ Оценить").performClick()
+            await("Ваше впечатление"); shot("07-rating-sheet-new")
+            ui.onNodeWithContentDescription("Оценка 4 из 5").performClick().performClick()
+            shot("07-rating-sheet-half")
+        }
+        launch(176601).use { await("Black Mirror"); shot("06-detail-no-year-genre") }
+        launch(363).use { await("Riefenstahl"); shot("06-detail-long-title") }
+    }
+}

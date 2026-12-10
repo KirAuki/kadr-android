@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Design audit screenshots: research/audit/shoot.sh <label> <font_scale> [<wm size> <density>]
+# Example: research/audit/shoot.sh base 1.0; research/audit/shoot.sh narrow 1.0 840x1800 420
+# Runs AuditScreens on the isolated .qa debug build, then pulls PNG + accessibility TSV into research/local/audit/<label>.
+set -euo pipefail
+label=$1; scale=$2; size=${3:-}; density=${4:-}
+sdk=/c/Users/kiril/AppData/Local/Android/Sdk
+adb() { MSYS_NO_PATHCONV=1 "$sdk/platform-tools/adb" "$@"; }
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out=$root/research/local/audit/$label
+restore() { adb shell settings put system font_scale 1.0; adb shell wm size reset; adb shell wm density reset; }
+trap restore EXIT
+adb shell rm -rf "/sdcard/Download/kadr-audit/$label"
+adb shell settings put system font_scale "$scale"
+if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi
+adb shell input keyevent KEYCODE_WAKEUP
+cd "$root"
+JAVA_HOME="/c/Program Files/Android/Android Studio1/jbr" ./gradlew.bat :app:connectedDebugAndroidTest -PkadrIsolatedTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=ru.kadr.mobile.AuditScreens \
+  -Pandroid.testInstrumentationRunnerArguments.kadrAudit="$label" --console=plain -q 2>&1 | grep -v "^WARNING" \
+  || echo "SOME SCENES FAILED ($label)"
+rm -rf "$out"; mkdir -p "$out"
+adb pull "/sdcard/Download/kadr-audit/$label/." "$(cygpath -w "$out")" > /dev/null
+echo "$label: $(ls "$out" | grep -c png) screenshots"

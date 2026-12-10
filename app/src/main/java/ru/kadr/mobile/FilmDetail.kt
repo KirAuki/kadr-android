@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,18 +84,20 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
                 }
             }
             val story = film.summary.ifBlank { plot?.text.orEmpty() }
+            // An English plot keeps its language, so TalkBack reads it with an English voice.
+            val english = film.summary.isBlank() && plot?.language == "en"
             if (story.isNotBlank()) {
                 var expanded by rememberSaveable(film.id) { mutableStateOf(false) }
                 // The toggle appears only when the collapsed text was actually cut, whatever the font scale.
                 var cut by remember(story) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Сюжет", style = type.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(story, style = type.bodyLarge, maxLines = if (expanded) Int.MAX_VALUE else 5,
-                        overflow = TextOverflow.Ellipsis, onTextLayout = { if (!expanded) cut = it.hasVisualOverflow })
+                    Text(story, style = if (english) type.bodyLarge.copy(localeList = LocaleList("en")) else type.bodyLarge,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!expanded) cut = it.hasVisualOverflow })
                     if (expanded || cut) TextButton({ expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
                         Text(if (expanded) "Свернуть" else "Читать полностью · спойлеры")
                     }
-                    if (film.summary.isBlank() && plot != null) Text("Википедия · CC BY-SA 4.0",
+                    if (film.summary.isBlank() && plot != null) Text(plot.source,
                         style = type.bodySmall, color = TextMuted)
                 }
             }

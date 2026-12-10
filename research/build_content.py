@@ -2,10 +2,14 @@
 
 Writes, in app/src/main/assets:
   film-facts.json   existing facts plus people in credit order: [[qid, name, d|w|a], ...] and topics;
-  film-plots.tsv    one plot per film: Russian «Сюжет» section, else English «Plot», else the Russian lead;
+  film-plots/NN.tsv one plot per film, split into 64 files by film ID modulo 64, so the app reads one small file for a
+                    card: Russian «Сюжет» section, else English «Plot», else the Russian lead;
   film-similar.json nearest films by plot text, people and Wikidata topics, computed without any ratings.
-Deterministic for a given cache.
+Deterministic for a given cache. For the research stand, read and write another folder instead of the assets:
+
+    py -3 research/build_content.py --dir research/local/stand-content
 """
+import argparse
 import hashlib
 import json
 import math
@@ -21,6 +25,14 @@ source.OFFLINE = True
 
 MAX_CAST, MAX_WRITERS, MAX_TOPICS = 12, 4, 4
 PLOT_CHARS = 1500
+PLOT_FILES = 64  # mirrors PLOT_FILES in FilmCatalog.kt
+# «Ромео и Джульетта (фильм, 1996)» -> «Ромео и Джульетта»: the disambiguation suffix of a Russian article title.
+RU_TITLE_SUFFIX = re.compile(r"\s*\([^()]*(?:фильм|мультфильм|сериал|аниме)[^()]*\)$", re.I)
+# English sentence -> Russian machine translation, written by translate_plots.py. A plot whose every sentence is in the
+# table is stored with language "mt"; the app labels it as a machine translation of English Wikipedia.
+TRANSLATIONS = ROOT / "research/local/translations-en-ru.json"
+ABBREVIATIONS = ("Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Jr.", "Sr.", "Prof.", "Lt.", "Sgt.", "Capt.", "Col.", "Gen.",
+                 "U.S.", "U.K.", "vs.", "No.", "Mt.", "Ft.")
 NEIGHBORS, MIN_SIMILARITY = 20, 0.04
 CHANNELS = {"text": 0.5, "people": 0.3, "meta": 0.2}
 PLOT_HEADINGS = {"ru": ("сюжет", "синопсис", "сюжет фильма", "содержание"),
@@ -67,7 +79,33 @@ def shorten(text, limit=PLOT_CHARS):
     return (cut[:end + 1] if end > limit // 2 else cut.rsplit(" ", 1)[0] + "…").strip()
 
 
-LINK_NAMESPACES = r"(?:File|Image|Category|Файл|Изображение|Категория)"
+def sentences(paragraph):
+    """English sentences of a paragraph; a split after a title such as «Dr.» or an initial is undone."""
+    out = []
+    for piece in re.split(r"(?<=[.!?…])\s+(?=[\"“'(\[A-Z0-9])", paragraph.strip()):
+        if out and (out[-1].endswith(ABBREVIATIONS) or re.search(r"(?:^|\s)[A-Z]\.$", out[-1])):
+            out[-1] += " " + piece
+        elif piece:
+            out.append(piece)
+    return out
+
+
+def load_translations():
+    return json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["sentences"] if TRANSLATIONS.exists() else {}
+
+
+def translated(text, table):
+    """Russian text when every sentence of [text] has a translation, else None. Paragraph breaks are kept."""
+    paragraphs = []
+    for paragraph in text.split("\n"):
+        parts = sentences(paragraph)
+        if any(s not in table for s in parts):
+            return None
+        paragraphs.append(" ".join(table[s] for s in parts))
+    return "\n".join(paragraphs)
+
+
+LINK_NAMESPACES =r"(?:File|Image|Category|Файл|Изображение|Категория)"
 
 
 def plain(wikitext):
@@ -141,12 +179,12 @@ def cosine_neighbors(vectors):
 
 
 def main():
-    facts = json.loads((ASSETS / "film-facts.json").read_bytes())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dir", default=str(ASSETS), help="folder with film-facts.json; the outputs go there too")
+    out_dir = Path(parser.parse_args().dir)
+    facts = json.loads((out_dir / "film-facts.json").read_bytes())
     by_qid = {f["qid"]: int(i) for i, f in facts.items() if "qid" in f}
-    qids = sorted(by_qid)
-    films = {}
-    for start in range(0, len(qids), 50):
-        films.update(source.wikidata(qids[start:start + 50], "claims|sitelinks")["entities"])
+    films = source.film_entities(out_dir / "film-facts.json")
     names = source.people_labels(films)
     texts = article_texts(films)
 
@@ -172,7 +210,9 @@ def main():
             fact["topics"] = [t for t in topics if t]
 
         links = entity.get("sitelinks", {})
-        ru = texts.get(("ru", links["ruwiki"]["title"]), "") if "ruwiki" in links else ""
+        if "ru" not in fact and "ruwiki" in links:
+            fact["ru"] = RU_TITLE_SUFFIX.sub("", links["ruwiki"]["title"])
+        ru =texts.get(("ru", links["ruwiki"]["title"]), "") if "ruwiki" in links else ""
         en = texts.get(("en", links["enwiki"]["title"]), "") if "enwiki" in links else ""
         ru_plot, en_plot = section(ru, PLOT_HEADINGS["ru"]), section(en, PLOT_HEADINGS["en"])
         if len(ru_plot) >= 200:
@@ -209,16 +249,28 @@ def main():
         if best:
             edges[str(movie)] = [[o, round(s, 5)] for o, s in best]
 
-    with open(ASSETS / "film-plots.tsv", "w", encoding="utf-8", newline="\n") as out:
-        for movie in sorted(plots):
-            language, text = plots[movie]
-            out.write(f"{movie}\t{language}\t" + shorten(text).replace("\t", " ").replace("\n", "\\n") + "\n")
+    folder = out_dir / "film-plots"
+    folder.mkdir(exist_ok=True)
+    for old in folder.glob("*.tsv"):
+        old.unlink()
+    (out_dir / "film-plots.tsv").unlink(missing_ok=True)  # single-file layout of version 0.6
+    table = load_translations()
+    for part in range(PLOT_FILES):
+        with open(folder / f"{part:02d}.tsv", "w", encoding="utf-8", newline="\n") as out:
+            for movie in sorted(m for m in plots if m % PLOT_FILES == part):
+                language, text = plots[movie]
+                text = shorten(text).replace("\t", " ")
+                if language == "en" and (russian := translated(text, table)):
+                    language, text = "mt", russian
+                plots[movie] = (language, text)
+                out.write(f"{movie}\t{language}\t" + text.replace("\n", "\\n") + "\n")
     payload = json.dumps(edges, separators=(",", ":"), sort_keys=True)
-    (ASSETS / "film-similar.json").write_text(json.dumps(
+    (out_dir / "film-similar.json").write_text(json.dumps(
         {"version": hashlib.sha256(payload.encode()).hexdigest()[:12], "channels": CHANNELS, "edges": edges},
         separators=(",", ":")), encoding="utf-8")
-    (ASSETS / "film-facts.json").write_text(json.dumps(facts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(json.dumps({"films": len(films), "people": sum("people" in f for f in facts.values()),
+    (out_dir / "film-facts.json").write_text(json.dumps(facts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(json.dumps({"films": len(films), "ru_titles": sum("ru" in f for f in facts.values()),
+                      "people": sum("people" in f for f in facts.values()),
                       "plots": Counter(lang for lang, _ in plots.values()), "text_docs": len(text_docs),
                       "edges": sum(len(r) for r in edges.values()), "with_edges": len(edges)}, ensure_ascii=False))
 

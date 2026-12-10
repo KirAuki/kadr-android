@@ -1,9 +1,12 @@
 """Download people, topics and article texts for the catalogue into research/local/content-cache.
 
-Sources: Wikidata entities (CC0) for the film QIDs stored in app/src/main/assets/film-facts.json, and the wikitext of the
-Russian and English Wikipedia articles they link to (CC BY-SA 4.0). Wikimedia throttles bursts with HTTP 429, so all
-requests run one at a time with a pause, articles come 50 per request, and every response is cached by URL hash:
-a second run works offline, and build_content.py never touches the network.
+    py -3 research/fetch_content.py [--facts research/local/stand-content/film-facts.json]
+
+Sources: Wikidata entities (CC0) for the film QIDs stored in the facts file (default app/src/main/assets/film-facts.json),
+and the wikitext of the Russian and English Wikipedia articles they link to (CC BY-SA 4.0). Wikimedia throttles bursts
+with HTTP 429, so all requests run one at a time with a pause, articles come 50 per request, and every response is
+cached by URL hash. Film entities and articles are also kept one per file in research/local/content-items, so a larger
+catalogue downloads only what is new; a second run works offline, and build_content.py never touches the network.
 """
 import hashlib
 import json
@@ -17,7 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FACTS = ROOT / "app/src/main/assets/film-facts.json"
 CACHE = ROOT / "research/local/content-cache"
-AGENT = "KadrAcademicCatalog/0.6 (student film metadata research; offline catalogue snapshot)"
+ITEMS = ROOT / "research/local/content-items"
+AGENT = "KadrAcademicCatalog/0.7 (student film metadata research; offline catalogue snapshot)"
 OFFLINE = "--offline" in sys.argv
 PAUSE = 1.5
 
@@ -77,6 +81,36 @@ def wikidata(ids, props):
     return get("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(query)) or {"entities": {}}
 
 
+def item_path(kind, key):
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    return ITEMS / kind / digest[:2] / (digest + ".json")
+
+
+def items(kind, keys, fetch, batch=50):
+    """{key: value} for [keys], one cached file per key. Missing keys are fetched in their sorted order, [batch] at a
+    time; fetch(chunk) returns {key: value} (absent key = nothing found) or None when offline without a cached answer."""
+    missing = [k for k in keys if not item_path(kind, k).exists()]
+    for start in range(0, len(missing), batch):
+        chunk = missing[start:start + batch]
+        found = fetch(chunk)
+        if found is None:
+            continue
+        for key in chunk:
+            path = item_path(kind, key)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"key": key, "value": found.get(key)}, ensure_ascii=False), encoding="utf-8")
+        if not OFFLINE and (start // batch) % 20 == 0:
+            print(kind, min(start + batch, len(missing)), "/", len(missing), "new", flush=True)
+    out = {}
+    for key in keys:
+        path = item_path(kind, key)
+        if path.exists():
+            value = json.loads(path.read_bytes())["value"]
+            if value is not None:
+                out[key] = value
+    return out
+
+
 def labels(ids):
     """Russian and English labels, 50 entities per wbgetentities call; returns {qid: {"labels": ...}}."""
     out = {}
@@ -122,6 +156,9 @@ def cached_labels():
     """Labels from every cached response, whichever API returned them."""
     out = {}
     for path in CACHE.glob("*.json"):
+        with open(path, "rb") as file:
+            if file.read(16).startswith(b'{"batchcomplete'):  # article texts: large and without labels
+                continue
         data = json.loads(path.read_bytes())
         for qid, entity in data.get("entities", {}).items():
             if "claims" not in entity and entity.get("labels"):
@@ -136,13 +173,11 @@ def cached_labels():
 
 
 def people_labels(films, chunk=2000):
-    """Labels of displayed people: what the cache has, plus SPARQL batches of [chunk] for any batch with gaps."""
+    """Labels of displayed people: what the cache has, plus SPARQL batches of [chunk] for the people it lacks."""
     names = cached_labels()
-    need = displayed_people(films)
+    need = [q for q in displayed_people(films) if q not in names]
     for start in range(0, len(need), chunk):
         batch = need[start:start + chunk]
-        if all(q in names for q in batch):
-            continue
         query = ("SELECT ?item ?ru ?en WHERE { VALUES ?item { " + " ".join("wd:" + q for q in batch) + " } "
                  'OPTIONAL { ?item rdfs:label ?ru FILTER(LANG(?ru)="ru") } OPTIONAL { ?item rdfs:label ?en FILTER(LANG(?en)="en") } }')
         data = post("https://query.wikidata.org/sparql", urllib.parse.urlencode({"query": query, "format": "json"}))
@@ -157,10 +192,13 @@ def people_labels(films, chunk=2000):
 
 
 def wikitexts(site, titles):
-    """Current wikitext of up to 50 articles in one request, keyed by the requested title (redirects followed)."""
+    """Current wikitext of up to 50 articles in one request, keyed by the requested title (redirects followed);
+    None when offline without a cached answer."""
     query = {"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "redirects": 1,
              "titles": "|".join(titles), "format": "json", "formatversion": 2}
-    data = get(f"https://{site}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(query)) or {}
+    data = get(f"https://{site}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(query))
+    if data is None:
+        return None
     result = data.get("query", {})
     alias = {}
     for step in result.get("normalized", []) + result.get("redirects", []):
@@ -181,7 +219,7 @@ def wikitexts(site, titles):
 
 
 def article_pages(films):
-    """Sorted titles per wiki, so the 50-title batches and their cache keys are stable between runs."""
+    """Sorted titles per wiki: the first run over a catalogue requests the same 50-title batches as before."""
     return {site: sorted({e["sitelinks"][site + "wiki"]["title"] for e in films.values() if site + "wiki" in e.get("sitelinks", {})})
             for site in ("ru", "en")}
 
@@ -189,11 +227,8 @@ def article_pages(films):
 def all_wikitexts(films):
     out = {}
     for site, titles in article_pages(films).items():
-        for start in range(0, len(titles), 50):
-            for title, text in wikitexts(site, titles[start:start + 50]).items():
-                out[(site, title)] = text
-            if not OFFLINE and start % 500 == 0:
-                print(site, "articles", min(start + 50, len(titles)), "/", len(titles), flush=True)
+        for title, text in items(site + "wiki", titles, lambda chunk, site=site: wikitexts(site, chunk)).items():
+            out[(site, title)] = text
     return out
 
 
@@ -206,18 +241,23 @@ def claim_ids(entity, prop):
     return out
 
 
-def film_entities():
-    facts = json.loads(FACTS.read_bytes())
-    qids = sorted({f["qid"] for f in facts.values() if "qid" in f})
-    films = {}
-    for start in range(0, len(qids), 50):
-        films.update(wikidata(qids[start:start + 50], "claims|sitelinks")["entities"])
-    return films
+def fetch_entities(qids):
+    query = {"action": "wbgetentities", "ids": "|".join(qids), "props": "claims|sitelinks", "format": "json",
+             "languages": "ru|en", "sitefilter": "ruwiki|enwiki"}
+    data = get("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(query))
+    return None if data is None else data.get("entities", {})
+
+
+def film_entities(facts_path=FACTS):
+    """Statements and sitelinks of the films in a facts file, {qid: entity}."""
+    facts = json.loads(Path(facts_path).read_bytes())
+    return items("entities", sorted({f["qid"] for f in facts.values() if "qid" in f}), fetch_entities)
 
 
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
-    films = film_entities()
+    facts = sys.argv[sys.argv.index("--facts") + 1] if "--facts" in sys.argv else FACTS
+    films = film_entities(facts)
     print("films", len(films), flush=True)
     texts = all_wikitexts(films)
     print("articles", len(texts), flush=True)

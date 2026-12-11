@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Карточка фильма — общий вариант</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: linear-gradient(180deg, {{ambient}} 0px, {{bg}} 620px); color: {{tx}}; font-family: Onest, system-ui, sans-serif; overflow: hidden; display: flex; flex-direction: column">
+  <div style="position: relative; height: 230px; flex: 0 0 auto">
+    <img src="{{backdrop}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+    <div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 35%, {{ambient}} 100%)"></div>
+    <div style="position: absolute; left: 8px; right: 8px; top: 8px; display: flex; justify-content: space-between">
+      <button aria-label="Назад" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button aria-label="Сохранить на потом" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div style="padding: 0 20px; margin-top: -84px; position: relative; display: flex; gap: 16px; align-items: flex-end">
+    <img src="{{poster}}" alt="Постер фильма «Помни»" style="width: 112px; height: 168px; flex: 0 0 auto; object-fit: cover; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,0.5)">
+    <div style="flex: 1 1 0; min-width: 0; padding-bottom: 2px">
+      <h1 style="margin: 0; font-family: Literata, Georgia, serif; font-weight: 700; font-size: 30px; line-height: 34px">Помни</h1>
+      <div style="font-size: 14px; line-height: 19px; color: {{muAmb}}">Memento · США · 2000</div>
+      <div style="margin-top: 6px; font-size: 14px; line-height: 19px"><b style="font-weight: 600">1 ч 53 мин</b> · до 22:13</div>
+      <div style="font-size: 14px; line-height: 19px">★ 4,1 <span style="color: {{muAmb}}">· 42 897 оценок</span></div>
+    </div>
+  </div>
+  <div style="padding: 16px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; gap: 10px">
+      <button style="flex: 1; height: 48px; border-radius: 24px; border: 0; background: {{ac}}; color: {{onAc}}; font-size: 15px; font-weight: 600">Оценить</button>
+      <button style="flex: 1; height: 48px; border-radius: 24px; border: 1px solid {{tx}}; background: transparent; font-size: 15px; font-weight: 500">Посмотреть позже</button>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <button style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid {{ln}}; background: transparent; font-size: 14px">Детектив ›</button>
+      <button style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid {{ln}}; background: transparent; font-size: 14px">Триллер ›</button>
+    </div>
+    <div style="border-radius: 16px; padding: 12px 14px; background: rgba(255,255,255,0.06)">
+      <div style="font-size: 13px; font-weight: 600; color: {{mu}}">Почему в подборке</div>
+      <div style="margin-top: 2px; font-size: 15px; line-height: 21px">Похож на «Побег из Шоушенка» — вы поставили 5.</div>
+    </div>
+    <div>
+      <h2 style="margin: 0 0 4px; font-size: 17px; font-weight: 600">Сюжет</h2>
+      <div style="font-size: 15px; line-height: 22px; color: {{tx}}E6">Леонард ищет убийцу жены, но после травмы не запоминает ничего дольше нескольких минут. Его память — заметки, снимки и татуировки.</div>
+    </div>
+    <div style="font-size: 15px; line-height: 22px"><span style="color: {{mu}}">Режиссёр</span> <u>Кристофер Нолан</u><br><span style="color: {{mu}}">В ролях</span> <u>Гай Пирс</u>, <u>Керри-Энн Мосс</u> и ещё 4</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"palette":{"editor":"enum","options":["night","graphite","warm"],"default":"night"},"poster":{"editor":"text","default":"/_blob/aea75d579eadd28de751187e4b3ef308"},"backdrop":{"editor":"text","default":"/_blob/e24409f6c7a01167c18312ed5dd878fc"},"ambient":{"editor":"color","default":"#4C2719"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = {
+      night:    { bg: '#0E1015', tx: '#F2F4F8', mu: '#A9AFBC', ln: '#6B7180', ac: '#FFB547' },
+      graphite: { bg: '#121114', tx: '#F4F1EA', mu: '#B8B3C0', ln: '#6E6A78', ac: '#D9F68B' },
+      warm:     { bg: '#15100E', tx: '#F6EEE8', mu: '#BFAFA5', ln: '#7D6C63', ac: '#FF8A65' },
+    };
+    const p = P[this.props.palette] || P.night;
+    return { ...p, onAc: p.bg, muAmb: p.tx + 'CC', ambient: this.props.ambient || '#4C2719',
+      poster: this.props.poster || '/_blob/aea75d579eadd28de751187e4b3ef308', backdrop: this.props.backdrop || '/_blob/e24409f6c7a01167c18312ed5dd878fc' };
+  }
+}
+</script>
+</body>
+</html>

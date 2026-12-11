@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Общий вариант — три тёмные палитры</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.lab{font-size:16px;font-weight:600;color:#F2F4F8}
+.sub{font-size:13px;line-height:18px;color:#A9AFBC}
+</style>
+</helmet>
+<div style="width: 1250px; box-sizing: border-box; background: #08090C; font-family: Onest, system-ui, sans-serif; display: flex; gap: 40px">
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="height: 54px"><div class="lab">1 · Ночь и янтарь</div><div class="sub">Холодный чёрный, тёплый акцент. Текст 17,3 : 1, янтарь 10,8 : 1</div></div>
+    <dc-import name="Home" palette="night" posterMain="/_blob/aea75d579eadd28de751187e4b3ef308" posterB="/_blob/a6099fd08ab4945a982a284eb0afdb16" posterC="/_blob/525cd6367a7f112a724850f20ff19ddb" ambient="#4C2719" hint-size="390px,844px"></dc-import>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="height: 54px"><div class="lab">2 · Графит и лайм</div><div class="sub">Нынешний лайм, но только для выбора и главной кнопки. Текст 16,7 : 1, лайм 15,7 : 1</div></div>
+    <dc-import name="Home" palette="graphite" posterMain="/_blob/aea75d579eadd28de751187e4b3ef308" posterB="/_blob/a6099fd08ab4945a982a284eb0afdb16" posterC="/_blob/525cd6367a7f112a724850f20ff19ddb" ambient="#4C2719" hint-size="390px,844px"></dc-import>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="height: 54px"><div class="lab">3 · Тёплый зал</div><div class="sub">Коричневатый чёрный, коралловый акцент. Текст 16,5 : 1, коралл 8,2 : 1</div></div>
+    <dc-import name="Home" palette="warm" posterMain="/_blob/aea75d579eadd28de751187e4b3ef308" posterB="/_blob/a6099fd08ab4945a982a284eb0afdb16" posterC="/_blob/525cd6367a7f112a724850f20ff19ddb" ambient="#4C2719" hint-size="390px,844px"></dc-import>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

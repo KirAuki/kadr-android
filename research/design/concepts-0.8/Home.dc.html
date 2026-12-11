@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Для вас — общий вариант</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: {{bg}}; color: {{tx}}; font-family: Onest, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <div style="flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 12px 20px 0; display: flex; flex-direction: column">
+    <div style="height: 56px; display: flex; align-items: center; justify-content: space-between">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="32" height="32" viewBox="0 0 108 108" style="border-radius: 9px" aria-hidden="true"><rect width="108" height="108" fill="{{sf}}"/><rect x="26" y="32" width="56" height="40" rx="6" fill="none" stroke="{{ac}}" stroke-width="7"/><path d="M40 72a14 14 0 0 1 28 0z" fill="{{ac}}"/><path d="M44 84h20" stroke="{{ac}}" stroke-width="7" stroke-linecap="round"/></svg>
+        <div style="font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Кадр</div>
+      </div>
+      <button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid {{ln}}; background: transparent; font-size: 14px; font-weight: 500">30 оценок</button>
+    </div>
+    <h1 style="margin: 10px 0 0; font-family: Literata, Georgia, serif; font-weight: 700; font-size: 30px; line-height: 34px; letter-spacing: -0.01em">Сегодня вечером</h1>
+    <div style="margin-top: 4px; font-size: 15px; line-height: 20px; color: {{mu}}">Сейчас 20:20</div>
+    <div role="radiogroup" aria-label="Сколько есть времени" style="margin-top: 14px; display: flex; gap: 8px">
+      <button role="radio" aria-checked="true" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{tx}}; background: {{tx}}; color: {{bg}}; font-size: 14px; font-weight: 600">Любое время</button>
+      <button role="radio" aria-checked="false" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{ln}}; background: transparent; font-size: 14px; font-weight: 500">До 2 ч</button>
+      <button role="radio" aria-checked="false" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{ln}}; background: transparent; font-size: 14px; font-weight: 500">До 1,5 ч</button>
+    </div>
+    <div style="margin-top: 16px; display: flex; gap: 16px; padding: 14px; border-radius: 22px; background: linear-gradient(150deg, {{ambient}} 0%, {{sf}} 75%)">
+      <img src="{{posterMain}}" alt="Постер фильма «Помни»" style="width: 128px; height: 192px; flex: 0 0 auto; object-fit: cover; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.45)">
+      <div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px">
+        <div style="font-family: Literata, Georgia, serif; font-weight: 700; font-size: 26px; line-height: 30px">Помни</div>
+        <div style="font-size: 14px; line-height: 19px; color: {{muAmb}}">2000 · Детектив, триллер</div>
+        <div style="font-size: 14px; line-height: 19px"><b style="font-weight: 600">1 ч 53 мин</b> · до 22:13</div>
+        <div style="font-size: 14px; line-height: 19px">★ 4,1 <span style="color: {{muAmb}}">у зрителей</span></div>
+        <div style="margin-top: auto; display: flex; gap: 8px">
+          <button style="flex: 1 1 auto; height: 48px; border-radius: 24px; border: 0; background: {{ac}}; color: {{onAc}}; font-size: 15px; font-weight: 600">О фильме</button>
+          <button aria-label="Сохранить «Помни» на потом" style="width: 48px; height: 48px; flex: 0 0 auto; border-radius: 24px; border: 1px solid {{tx}}; background: transparent; display: flex; align-items: center; justify-content: center">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{tx}}" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top: 10px; font-size: 14px; line-height: 19px; color: {{mu}}">Похож на «Побег из Шоушенка» — вы поставили 5. <span style="color: {{tx}}; text-decoration: underline">Почему?</span></div>
+    <div style="margin-top: 18px; display: flex; align-items: baseline; justify-content: space-between">
+      <h2 style="margin: 0; font-size: 17px; font-weight: 600">Или один из этих</h2>
+      <span style="font-size: 14px; color: {{mu}}">Вся подборка — в каталоге</span>
+    </div>
+    <div role="list" style="margin-top: 6px; display: flex; flex-direction: column">
+      <div role="listitem" style="display: flex; align-items: center; gap: 14px; padding: 8px 0; border-bottom: 1px solid {{div}}">
+        <img src="{{posterB}}" alt="Постер фильма «Фарго»" style="width: 56px; height: 84px; object-fit: cover; border-radius: 8px">
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Фарго</div>
+          <div style="font-size: 14px; line-height: 19px; color: {{mu}}">1996 · Криминал · ★ 4,1</div>
+          <div style="font-size: 14px; line-height: 19px"><b style="font-weight: 600">1 ч 38 мин</b> · до 21:58</div>
+        </div>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{mu}}" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+      <div role="listitem" style="display: flex; align-items: center; gap: 14px; padding: 8px 0">
+        <img src="{{posterC}}" alt="Постер фильма «Унесённые призраками»" style="width: 56px; height: 84px; object-fit: cover; border-radius: 8px">
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Унесённые призраками</div>
+          <div style="font-size: 14px; line-height: 19px; color: {{mu}}">2001 · Анимация · ★ 4,2</div>
+          <div style="font-size: 14px; line-height: 19px"><b style="font-weight: 600">2 ч 05 мин</b> · до 22:25</div>
+        </div>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{mu}}" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+    </div>
+  </div>
+  <nav style="flex: 0 0 auto; height: 72px; display: flex; border-top: 1px solid {{div}}; background: {{bg}}">
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: {{ac}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="{{ac}}"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>Для вас</div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: {{mu}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{mu}}" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Каталог</div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: {{mu}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{mu}}" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Коллекция</div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: {{mu}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{mu}}" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Профиль</div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"palette":{"editor":"enum","options":["night","graphite","warm"],"default":"night"},"posterMain":{"editor":"text","default":"/_blob/aea75d579eadd28de751187e4b3ef308"},"posterB":{"editor":"text","default":"/_blob/a6099fd08ab4945a982a284eb0afdb16"},"posterC":{"editor":"text","default":"/_blob/525cd6367a7f112a724850f20ff19ddb"},"ambient":{"editor":"color","default":"#4C2719"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = {
+      night:    { bg: '#0E1015', sf: '#191C23', tx: '#F2F4F8', mu: '#A9AFBC', ln: '#6B7180', div: '#262A33', ac: '#FFB547' },
+      graphite: { bg: '#121114', sf: '#1D1B21', tx: '#F4F1EA', mu: '#B8B3C0', ln: '#6E6A78', div: '#2A2830', ac: '#D9F68B' },
+      warm:     { bg: '#15100E', sf: '#221A17', tx: '#F6EEE8', mu: '#BFAFA5', ln: '#7D6C63', div: '#30251F', ac: '#FF8A65' },
+    };
+    const p = P[this.props.palette] || P.night;
+    return { ...p, onAc: p.bg, muAmb: p.tx + 'CC', ambient: this.props.ambient || '#4C2719',
+      posterMain: this.props.posterMain || '/_blob/aea75d579eadd28de751187e4b3ef308', posterB: this.props.posterB || '/_blob/a6099fd08ab4945a982a284eb0afdb16', posterC: this.props.posterC || '/_blob/525cd6367a7f112a724850f20ff19ddb' };
+  }
+}
+</script>
+</body>
+</html>

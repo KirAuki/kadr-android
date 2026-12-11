@@ -1,10 +1,12 @@
 package ru.kadr.mobile
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,6 +16,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,15 +51,19 @@ internal fun AllPicksScreen(modifier: Modifier, lib: Library, state: Recommendat
         val info = list.layoutInfo
         if (!state.computing && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - PREFETCH_ROWS) actions.more()
     }
-    LazyColumn(modifier.padding(horizontal = ScreenPadding), list, PaddingValues(vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier.padding(horizontal = ScreenPadding), list, PaddingValues(vertical = 16.dp)) {
         item { BackHeader("Для вас", back) }
-        item { ScreenTitle("Вся подборка") }
-        items(picks, key = { it.film.id }) { pick ->
-            PickRow(pick, shortReason(pick) { lib.film(it)?.title }, pick.film.id in lib.saved, actions)
+        item { ScreenTitle("Вся подборка", modifier = Modifier.padding(top = Space.m, bottom = Space.l)) }
+        // One inset grouped list across lazy items: the first row rounds the top corners, the last the bottom ones.
+        itemsIndexed(picks, key = { _, pick -> pick.film.id }) { index, pick ->
+            val shape = groupShape(index, picks.lastIndex)
+            Column(Modifier.clip(shape).background(SurfaceColor)) {
+                if (index > 0) GroupDivider(RowTextStart)
+                PickRow(pick, shortReason(pick) { lib.film(it)?.title }, pick.film.id in lib.saved, actions)
+            }
         }
         item(key = "footer") {
-            Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(top = Space.m).heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
                 when {
                     state.failed -> TextButton(actions.retry) { Text("Не удалось рассчитать. Повторить") }
                     state.computing -> CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = "Загружаем ещё фильмы" })
@@ -66,25 +75,21 @@ internal fun AllPicksScreen(modifier: Modifier, lib: Library, state: Recommendat
     }
 }
 
+/** Corners of row [index] of an inset group of rows 0…[last]. */
+internal fun groupShape(index: Int, last: Int): Shape = when {
+    last == 0 -> Radius.m
+    index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    index == last -> RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
+    else -> RectangleShape
+}
+
+/** A film of the selection: title, «year · genre · ★», the reason in one line, the bookmark; swipe left to hide. */
 @Composable
 private fun PickRow(pick: Pick, reason: String, saved: Boolean, actions: PickActions) {
     val film = pick.film
-    SwipeToHide(film.id, { actions.hide(film) }, shape = Radius.l, surface = SurfaceColor) { PickCard(pick, reason, saved, actions) }
-}
-
-@Composable
-private fun PickCard(pick: Pick, reason: String, saved: Boolean, actions: PickActions) {
-    val film = pick.film
-    Surface(onClick = { actions.open(film.id) }, color = SurfaceColor, contentColor = TextMain, shape = Radius.l) {
-        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Poster(film, Modifier.size(72.dp, 96.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(film.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                ReasonLine(reason) { actions.why(film.id) }
-            }
-            BookmarkButton(saved, film.title, { actions.toggle(film.id) }, style = IconStyle.Filled)
+    SwipeToHide(film.id, { actions.hide(film) }, shape = RectangleShape, surface = SurfaceColor) {
+        FilmRow(film, null, { actions.open(film.id) }, caption = reason) {
+            BookmarkButton(saved, film.title, { actions.toggle(film.id) }, style = IconStyle.Plain)
         }
     }
 }

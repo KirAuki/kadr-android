@@ -3,12 +3,13 @@ package ru.kadr.mobile
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
@@ -37,8 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * A dark palette. Contrast (WCAG 2.1, worst of ground, surface and raised): text ≥ 13, muted ≥ 6.6, accent ≥ 6.3,
- * line ≥ 3.0 (non-text, 1.4.11); ground on accent ≥ 7.7. research/experiments/2026-12-11-home-screen.md.
+ * A dark palette. Contrast (WCAG 2.1, worst of ground, surface and raised): text ≥ 13, muted ≥ 5.4, accent ≥ 6.0,
+ * line ≥ 3.0 (non-text, 1.4.11). research/experiments/2026-12-11-home-screen.md.
  */
 internal class KadrPalette(
     val name: String, val label: String, val ground: Color, val surface: Color, val raised: Color, val line: Color,
@@ -47,6 +48,10 @@ internal class KadrPalette(
 )
 
 internal val palettes = listOf(
+    // The chosen palette (2026-12-12): «Бордо» with the ground taken down to near-black, as the user asked.
+    KadrPalette("bordeaux", "Бордо", Color(0xFF070506), Color(0xFF151013), Color(0xFF211A1E), Color(0xFF7E6A74),
+        Color(0xFF261D22), Color(0xFFF7EEF2), Color(0xFFC2AFB8), Color(0xFFFF7A88), Color(0xFF3D1C24), Color(0xFFF2C9A0),
+        Color(0xFFFFB4A8)),
     KadrPalette("warm", "Тёплый зал", Color(0xFF15100E), Color(0xFF221A17), Color(0xFF2E2420), Color(0xFF7D6C63),
         Color(0xFF30251F), Color(0xFFF6EEE8), Color(0xFFBFAFA5), Color(0xFFFF8A65), Color(0xFF3A2219), Color(0xFFE9C9A8),
         Color(0xFFF2A7B8)),
@@ -56,9 +61,6 @@ internal val palettes = listOf(
     KadrPalette("midnight", "Полночь и янтарь", Color(0xFF0D1117), Color(0xFF161C26), Color(0xFF202836), Color(0xFF63728A),
         Color(0xFF232B38), Color(0xFFEEF2F8), Color(0xFFA9B4C6), Color(0xFFFFB547), Color(0xFF3A2D12), Color(0xFF9CC3FF),
         Color(0xFFF2A7B8)),
-    KadrPalette("bordeaux", "Бордо", Color(0xFF120D10), Color(0xFF1E161B), Color(0xFF2A1F26), Color(0xFF7E6A74),
-        Color(0xFF2E2329), Color(0xFFF7EEF2), Color(0xFFC2AFB8), Color(0xFFFF7A88), Color(0xFF3D1C24), Color(0xFFF2C9A0),
-        Color(0xFFFFB4A8)),
     // Neutrals of the iOS dark appearance (pure black, grouped greys), with the app's own coral as the tint.
     KadrPalette("ios", "Как в iOS", Color(0xFF000000), Color(0xFF1C1C1E), Color(0xFF2C2C2E), Color(0xFF7C7C80),
         Color(0xFF38383A), Color(0xFFFFFFFF), Color(0xFFA1A1A6), Color(0xFFFF8A65), Color(0xFF3A2219), Color(0xFFE9C9A8),
@@ -88,24 +90,32 @@ internal val Danger get() = palette.danger
 /** Dark veil under controls drawn over posters: keeps their icons at ≥ 3:1 whatever the picture. */
 internal val Scrim get() = palette.ground.copy(alpha = 0.9f)
 private val StarOff get() = palette.line
+/** Fill behind the swipe-to-hide action, as iOS's destructive swipe: white text 5.3:1, against the ground 3.6:1. */
+internal val DestructiveFill = Color(0xFFC8303A)
+/** Track of segmented controls and fill of grey (iOS «gray») buttons. */
+internal val FillColor get() = palette.raised
 
 internal val KadrColors by lazy { darkColorScheme(
     primary = Accent, onPrimary = Ground, background = Ground, onBackground = TextMain, surface = Ground, onSurface = TextMain,
     surfaceVariant = SurfaceColor, onSurfaceVariant = TextMuted, secondary = Sand, onSecondary = Ground,
-    secondaryContainer = AccentTint, onSecondaryContainer = Accent, outline = LineColor, outlineVariant = DividerColor,
+    secondaryContainer = AccentTint, onSecondaryContainer = Accent, primaryContainer = AccentTint, onPrimaryContainer = Accent,
+    tertiary = Sand, onTertiary = Ground, tertiaryContainer = AccentTint, onTertiaryContainer = Accent, outline = LineColor, outlineVariant = DividerColor,
     surfaceContainerLowest = Ground, surfaceContainerLow = SurfaceColor, surfaceContainer = SurfaceColor,
     surfaceContainerHigh = RaisedColor, surfaceContainerHighest = RaisedColor, error = Danger, onError = Ground) }
 
-/** Static Latin + Cyrillic cuts made by research/design/subset_fonts.py (≈ 74 KB deflated in the APK). */
-internal val Onest = FontFamily(Font(R.font.onest_regular, FontWeight.Normal), Font(R.font.onest_semibold, FontWeight.SemiBold))
-internal val Literata = FontFamily(Font(R.font.literata_bold, FontWeight.Bold))
+/** Static Latin + Cyrillic cuts made by research/design/subset_fonts.py (3 × 37 KB). */
+internal val Onest = FontFamily(Font(R.font.onest_regular, FontWeight.Normal), Font(R.font.onest_semibold, FontWeight.SemiBold),
+    Font(R.font.onest_bold, FontWeight.Bold))
 
-/** Literata only for display and headlines (titles of screens and films); Onest for everything read or tapped. */
+/**
+ * One grotesque throughout, sized after the iOS text styles: display = Large Title (34), headlineMedium = Title 1,
+ * headlineSmall = Title 2, titleLarge = Title 3, titleMedium = Headline. Bold and tight for titles, as in Apple's apps.
+ */
 internal val KadrType = Typography(
-    displaySmall = TextStyle(fontFamily = Literata, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp),
-    headlineMedium = TextStyle(fontFamily = Literata, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
-    headlineSmall = TextStyle(fontFamily = Literata, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
+    displaySmall = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.6).sp),
+    headlineMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 33.sp, letterSpacing = (-0.4).sp),
+    headlineSmall = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
     titleMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
     titleSmall = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
     bodyLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp),
@@ -130,7 +140,8 @@ internal object Radius {
 internal val TouchTarget = 48.dp
 
 internal val ScreenPadding = Space.xl
-internal val ButtonShape = Radius.pill
+/** Buttons are rounded rectangles, as the large buttons of Apple Music and the App Store. */
+internal val ButtonShape = Radius.m
 internal val ButtonPadding = PaddingValues(horizontal = Space.xl, vertical = Space.s)
 /** Bottom sheets: the large radius on the top corners only. */
 internal val SheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
@@ -140,9 +151,14 @@ internal fun KadrTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = KadrColors, typography = KadrType, shapes = Shapes(
         extraSmall = Radius.s, small = Radius.m, medium = Radius.l, large = Radius.xl, extraLarge = Radius.xl), content = content)
 
+/**
+ * Large title of a section, as in iOS. [caption] goes above it in small muted letters, as the date over «Сегодня» in
+ * the App Store; [subtitle] goes under it.
+ */
 @Composable
-internal fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+internal fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier, caption: String? = null) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (caption != null) Text(caption, style = MaterialTheme.typography.labelMedium, color = TextMuted)
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = TextMuted)
     }
@@ -177,12 +193,14 @@ internal fun SquareButton(icon: ImageVector, description: String, onClick: () ->
     }
 }
 
-/** Header of secondary pages: back button and a short caption, as in screens 02, 11 and 12 of the mockup. */
+/** iOS back button of secondary pages: a chevron and the previous page's name, in the accent, «‹ Для вас». */
 @Composable
 internal fun BackHeader(caption: String, back: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        SquareButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", back)
-        Text(caption, style = MaterialTheme.typography.labelLarge, color = TextMuted)
+    Row(Modifier.offset(x = (-Space.s)).heightIn(min = TouchTarget).clip(Radius.s)
+        .clickable(role = Role.Button, onClick = back).clearAndSetSemantics { contentDescription = "Назад" }
+        .padding(end = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(32.dp), tint = Accent)
+        Text(caption, style = MaterialTheme.typography.bodyLarge, color = Accent)
     }
 }
 
@@ -199,11 +217,12 @@ internal fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier
     }
 }
 
+/** Grey button with an accent label, as «Воспроизвести · Перемешать» in Apple Music. */
 @Composable
 internal fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                              leading: (@Composable () -> Unit)? = null) {
     Button(onClick, modifier.heightIn(min = TouchTarget), enabled = enabled, shape = ButtonShape,
-        colors = ButtonDefaults.buttonColors(containerColor = RaisedColor, contentColor = TextMain),
+        colors = ButtonDefaults.buttonColors(containerColor = FillColor, contentColor = Accent),
         contentPadding = ButtonPadding) {
         if (leading != null) { leading(); Spacer(Modifier.width(Space.s)) }
         Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
@@ -221,7 +240,12 @@ internal fun Pill(text: String, color: Color = TextMain, modifier: Modifier = Mo
 internal fun SheetHeader(title: String, close: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-        IconButton(close, Modifier.size(TouchTarget)) { Icon(Icons.Default.Close, "Закрыть", tint = TextMuted) }
+        // iOS close: a small grey circle with a cross, inside a full 48 dp target.
+        IconButton(close, Modifier.size(TouchTarget).offset(x = Space.s)) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(FillColor), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Close, "Закрыть", Modifier.size(18.dp), tint = TextMuted)
+            }
+        }
     }
 }
 

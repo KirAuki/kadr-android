@@ -102,7 +102,8 @@ internal fun ButtonsPreview() = Specimen("Кнопки") {
 @Composable
 internal fun ChipsPreview() = Specimen("Чипы") {
     var time by remember { mutableIntStateOf(0) }
-    ChoiceGroup(listOf("Любое время", "До 2 ч", "До 1,5 ч"), time, { time = it })
+    SegmentedControl(limitLabels(java.time.LocalTime.of(23, 30)), time, { time = it })
+    ChoiceGroup(listOf("Драма", "Комедия", "Нуар"), time, { time = it })
     val genres = listOf("Драма", "Комедия", "Фантастика", "Нуар")
     val chosen = remember { mutableStateListOf("Драма", "Фантастика") }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -118,18 +119,20 @@ internal fun ChipsPreview() = Specimen("Чипы") {
 @KadrPreviews
 @Composable
 internal fun FilmHeroPreview() = Specimen("Карточка · большая") {
-    FilmHeroCard(SampleFilms.memento, SampleFilms.evening, saved = false, open = {}, toggleSaved = {})
-    ReasonLine("Похож на «Побег из Шоушенка» — вы поставили 5", {})
+    FilmHeroCard(SampleFilms.memento, SampleFilms.evening, saved = false, open = {}, toggleSaved = {},
+        caption = "Похож на «Побег из Шоушенка»", why = {})
 }
 
 @KadrPreviews
 @Composable
 internal fun FilmRowPreview() = Specimen("Карточка · строка") {
-    Column {
+    InsetGroup {
         FilmRow(SampleFilms.fargo, SampleFilms.evening, {})
-        HorizontalDivider(color = DividerColor)
-        FilmRow(SampleFilms.spirited, SampleFilms.evening, {})
-        HorizontalDivider(color = DividerColor)
+        GroupDivider(RowTextStart)
+        FilmRow(SampleFilms.spirited, null, {}, caption = "Похож на «Помни»") {
+            BookmarkButton(true, SampleFilms.spirited.title, {}, style = IconStyle.Plain)
+        }
+        GroupDivider(RowTextStart)
         FilmRow(SampleFilms.shawshank, null, {}, userRating = 4.5)
     }
 }

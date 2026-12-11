@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
@@ -17,7 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Outlined pill: a secondary choice that must not compete with the primary action, e.g. «30 оценок». */
@@ -44,8 +50,11 @@ internal fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
-/** Outline on a plain background, Filled on a card, Overlay over a poster (a dark scrim, so the icon stays readable). */
-internal enum class IconStyle { Outline, Filled, Overlay }
+/**
+ * Outline on a plain background, Filled on a card, Overlay over a poster (a dark scrim, so the icon stays readable),
+ * Plain at the end of a list row (the icon alone, as iOS row accessories).
+ */
+internal enum class IconStyle { Outline, Filled, Overlay, Plain }
 
 /** Round 48 dp icon button. [description] is required: an icon alone tells a screen reader nothing. */
 @Composable
@@ -56,6 +65,8 @@ internal fun RoundIconButton(icon: Painter, description: String, onClick: () -> 
         IconStyle.Outline -> OutlinedIconButton(onClick, modifier.size(TouchTarget), shape = CircleShape,
             border = BorderStroke(1.dp, LineColor), colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = tint),
             content = content)
+        IconStyle.Plain -> IconButton(onClick, modifier.size(TouchTarget),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = tint), content = content)
         IconStyle.Filled, IconStyle.Overlay -> FilledIconButton(onClick, modifier.size(TouchTarget), shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = if (style == IconStyle.Filled) RaisedColor else Scrim, contentColor = tint),
@@ -101,4 +112,52 @@ internal fun ChoiceGroup(options: List<String>, selected: Int, onSelect: (Int) -
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         options.forEachIndexed { index, option -> ChoiceChip(option, index == selected, { onSelect(index) }) }
     }
+}
+
+/**
+ * iOS segmented control: options side by side on a grey track, the chosen one on an accent thumb. The thumb is 6:1
+ * against the track and its label changes weight, so the choice does not rest on hue alone (WCAG 1.4.1, 1.4.11). The
+ * segments are 48 dp tall. When a label would not fit its segment on one line (a large font), the options go two per
+ * row instead of breaking words.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth().clip(Radius.m).background(FillColor).padding(3.dp).selectableGroup()) {
+        val gap = 3.dp
+        val segment = with(LocalDensity.current) { ((maxWidth - gap * (options.size - 1)) / options.size - Space.s).roundToPx() }
+        val bold = style.copy(fontWeight = FontWeight.Bold)
+        val columns = if (options.all { measurer.measure(it, bold).size.width <= segment }) options.size else 2
+        FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+            options.forEachIndexed { index, option ->
+                val chosen = index == selected
+                Box(Modifier.weight(1f).heightIn(min = TouchTarget).clip(SegmentShape)
+                    .background(if (chosen) Accent else Color.Transparent)
+                    .selectable(chosen, role = Role.RadioButton, onClick = { onSelect(index) }).padding(horizontal = Space.xs, vertical = 6.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(option, color = if (chosen) Ground else TextMain, textAlign = TextAlign.Center,
+                        style = if (chosen) bold else style)
+                }
+            }
+        }
+    }
+}
+
+private val SegmentShape = RoundedCornerShape(9.dp)
+
+/**
+ * iOS inset grouped list: rows on one rounded surface, split by hairlines. The rows supply their own padding; put
+ * [GroupDivider] between them.
+ */
+@Composable
+internal fun InsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().clip(Radius.m).background(SurfaceColor), content = content)
+
+/** One-pixel separator of an [InsetGroup], indented to where the row's text starts, as in iOS. */
+@Composable
+internal fun GroupDivider(start: Dp = Space.l) {
+    val pixel = with(LocalDensity.current) { 1.toDp() }
+    Box(Modifier.padding(start = start).fillMaxWidth().height(pixel).background(DividerColor))
 }

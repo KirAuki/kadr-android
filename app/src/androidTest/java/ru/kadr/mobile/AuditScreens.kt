@@ -189,7 +189,10 @@ class AuditScreens {
             shot("03-home-many", settle = 6000)
             // 0.8: the time filter on the home screen; the shelves moved to the catalogue.
             tap("До 1,5 ч"); await("О фильме"); shot("03-home-many-short", settle = 6000)
-            tap("Любое время"); await("О фильме")
+            // 0.8: the user's own end time.
+            tap("До …"); await("До какого времени смотреть?"); shot("03-home-end-picker")
+            tap("Готово"); await("О фильме"); shot("03-home-own-end", settle = 6000)
+            tap("Любое"); await("О фильме")
             tap("Каталог"); await("Найдите свой фильм")
             scrollTo("Открытия"); shot("04-catalog-discoveries")
             list().performScrollToIndex(7); shot("04-catalog-shelves")

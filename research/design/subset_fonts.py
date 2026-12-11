@@ -1,9 +1,10 @@
 """Cut the app fonts from the Google Fonts variable files: static weights, Latin + Cyrillic subset.
 
-    py -3 research/design/subset_fonts.py <folder with Onest[wght].ttf and Literata[opsz,wght].ttf>
+    py -3 research/design/subset_fonts.py <folder with Onest[wght].ttf>
 
-Sources (SIL Open Font License 1.1): github.com/google/fonts, ofl/onest/Onest[wght].ttf and
-ofl/literata/Literata[opsz,wght].ttf. Output: app/src/main/res/font/{onest_regular,onest_semibold,literata_bold}.ttf.
+Sources (SIL Open Font License 1.1): github.com/google/fonts, ofl/onest/Onest[wght].ttf
+. Output: app/src/main/res/font/{onest_regular,onest_semibold,onest_bold}.ttf
+(Literata was dropped in 0.8 for an iOS-like grotesque heading, research/experiments/2026-12-12-ios-style.md).
 Glyphs outside the subset (Latin Extended, e.g. «ł», «ő» in original titles) come from the system fallback font.
 Needs fonttools. Sizes are measured in research/experiments/2026-12-11-font-weight.md.
 """
@@ -20,7 +21,7 @@ UNICODES = ("U+0020-007E,U+00A0-00FF,U+0401,U+0410-044F,U+0451,U+2010-2026,U+00A
             "U+2116,U+20BD,U+2190-2193,U+2212,U+2605,U+2606,U+2713,U+00D7")
 FONTS = [("Onest[wght].ttf", {"wght": 400}, "onest_regular.ttf"),
          ("Onest[wght].ttf", {"wght": 600}, "onest_semibold.ttf"),
-         ("Literata[opsz,wght].ttf", {"wght": 700, "opsz": 24}, "literata_bold.ttf")]
+         ("Onest[wght].ttf", {"wght": 700}, "onest_bold.ttf")]
 
 
 def cut(source: Path, location: dict, target: Path):

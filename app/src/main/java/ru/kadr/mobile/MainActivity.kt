@@ -11,28 +11,26 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,39 +67,43 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun endTime(minute: Int): LocalTime? = if (minute < 0) null else LocalTime.of(minute / 60, minute % 60)
+
 private enum class Section(val label: String, @DrawableRes val icon: Int) {
     Home("Для вас", R.drawable.nav_home), Catalog("Каталог", R.drawable.nav_catalog),
     Collection("Коллекция", R.drawable.bookmark), Settings("Настройки", R.drawable.nav_settings)
 }
 
+/**
+ * iOS tab bar: full width on the surface colour, a hairline on top. Opaque: without iOS's blur a see-through bar
+ * shows the text under it as a ghost. The chosen tab is in the accent
+ * and its label bold, so it differs by more than hue. If the labels do not fit four in a row (large font), two rows.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp)
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 3.dp)
-            .background(SurfaceColor, RoundedCornerShape(21.dp))
-            .border(1.dp, DividerColor, RoundedCornerShape(21.dp))
-            .selectableGroup().padding(5.dp)
-    ) {
-        val cellWidth = (maxWidth - 9.dp) / 4
-        val available = with(LocalDensity.current) { cellWidth.roundToPx() }
-        val columns = if (Section.entries.all { measurer.measure(it.label, labelStyle).size.width <= available }) 4 else 2
-        FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Section.entries.forEach { item ->
-                val selected = item == current
-                val color = if (selected) Accent else TextMuted
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                        .background(if (selected) AccentTint else Color.Transparent)
-                        .selectable(selected, role = Role.Tab, onClick = { onSelect(item) })
-                        .heightIn(min = 56.dp).padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
-                ) {
-                    Icon(painterResource(item.icon), null, Modifier.size(20.dp), tint = color)
-                    Text(item.label, color = color, style = labelStyle)
+    val pixel = with(LocalDensity.current) { 1.toDp() }
+    Column(Modifier.fillMaxWidth().background(SurfaceColor)) {
+        Box(Modifier.fillMaxWidth().height(pixel).background(DividerColor))
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.xs).selectableGroup()) {
+            val available = with(LocalDensity.current) { (maxWidth / 4).roundToPx() }
+            val bold = labelStyle.copy(fontWeight = FontWeight.Bold)
+            val columns = if (Section.entries.all { measurer.measure(it.label, bold).size.width <= available }) 4 else 2
+            FlowRow(maxItemsInEachRow = columns) {
+                Section.entries.forEach { item ->
+                    val selected = item == current
+                    val color = if (selected) Accent else TextMuted
+                    Column(
+                        Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(item) })
+                            .heightIn(min = 56.dp).padding(top = 7.dp, bottom = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+                    ) {
+                        Icon(painterResource(item.icon), null, Modifier.size(24.dp), tint = color)
+                        Text(item.label, color = color, style = if (selected) bold else labelStyle)
+                    }
                 }
             }
         }
@@ -133,6 +135,8 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
     var collectionTab by rememberSaveable { mutableStateOf(CollectionTab.Saved) }
     var allPicks by rememberSaveable { mutableStateOf(false) }
     var timeLimit by rememberSaveable { mutableIntStateOf(0) }
+    var endMinute by rememberSaveable { mutableIntStateOf(-1) }    // the user's own end time, minute of the day
+    var pickingEnd by rememberSaveable { mutableStateOf(false) }
     var personFor by rememberSaveable { mutableStateOf("") }
     var hiddenList by rememberSaveable { mutableStateOf(false) }
     val detailState = rememberSaveableStateHolder()
@@ -249,11 +253,12 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (section) {
-                        Section.Home -> homeItems(lib, recommendations, timeLimit, now, HomeActions(
+                        Section.Home -> homeItems(lib, recommendations, timeLimit, endTime(endMinute), now, HomeActions(
                             open = ::openFilm, toggle = model::toggle, why = { explanation = it },
                             rateFirst = { onboarding = true }, showRatings = { showCollection(CollectionTab.Rated) },
                             catalog = { section = Section.Catalog }, retry = model::refreshRecommendations,
-                            allPicks = { allPicks = true }, hide = ::hide, more = model::showMore, setLimit = { timeLimit = it }))
+                            allPicks = { allPicks = true }, hide = ::hide, more = model::showMore, setLimit = { timeLimit = it },
+                            pickEnd = { pickingEnd = true }))
                         Section.Catalog -> catalogItems(lib, query, { query = it }, filter, { filter = it }, available, results,
                             columns, { filtering = true }, ::openFilm, plotResults) {
                             browseItems(lib, recommendations, BrowseActions(::openFilm, model::toggle, { explanation = it },
@@ -288,6 +293,11 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         else PersonSheet(person, lib, { model.toggleFavorite(person) }, { id -> personFor = ""; openFilm(id) }) { personFor = "" }
     }
     if (hiddenList) HiddenSheet(lib, model::unhide) { hiddenList = false }
+    if (pickingEnd) EndTimeDialog(endTime(endMinute) ?: suggestedEnd(LocalTime.now()), confirm = {
+        endMinute = it.hour * 60 + it.minute
+        timeLimit = CUSTOM_LIMIT
+        pickingEnd = false
+    }) { pickingEnd = false }
     lib.film(ratingFor)?.let { target ->
         RatingSheet(target, lib.ratings[target.id], { ratingFor = 0 }) { model.saveRating(target.id, it) }
     }

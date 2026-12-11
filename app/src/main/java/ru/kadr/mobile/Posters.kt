@@ -110,6 +110,12 @@ internal class PosterRepository private constructor(private val app: Context) {
 
     suspend fun backdrop(filmId: Int): Bitmap? = index.await()?.backdrop(filmId)?.let { load(it, ImageSize.Wide) }
 
+    /** Already decoded wide still, without waiting, as [cached] for posters. */
+    fun cachedBackdrop(filmId: Int): Bitmap? {
+        val images = if (index.isCompleted) index.getCompleted() else null
+        return images?.backdrop(filmId)?.let { memory.get("${ImageSize.Wide.path}/$it") }
+    }
+
     /** Dark tone of the poster's main colour, for the film's own background; null until its poster has loaded. */
     fun ambient(filmId: Int): Color? = ambient[filmId]?.let(::Color)
 
@@ -237,6 +243,28 @@ fun Poster(film: Film, modifier: Modifier, large: Boolean = false, description: 
 @Composable
 private fun PosterImage(image: ImageBitmap, alpha: Float) =
     Image(image, null, Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }, contentScale = ContentScale.Crop)
+
+/**
+ * A wide still of the film (TMDB backdrop, 780 px) for the large card; the poster, cropped, for films without one; the
+ * genre's tone while either loads. Decorative: the card prints the title and facts itself.
+ */
+@Composable
+internal fun Backdrop(film: Film, modifier: Modifier) {
+    val preview = LocalInspectionMode.current
+    val context = LocalContext.current
+    val repository = remember { if (preview) null else PosterRepository.get(context) }
+    var image by remember(film.id) { mutableStateOf(repository?.cachedBackdrop(film.id)?.asImageBitmap()) }
+    LaunchedEffect(film.id) {
+        if (image == null && repository != null)
+            image = (repository.backdrop(film.id) ?: repository.poster(film.id, ImageSize.Medium))?.asImageBitmap()
+    }
+    val instant = reducedMotion()
+    val alpha by animateFloatAsState(if (image != null) 1f else 0f, tween(if (instant) 0 else 220), label = "backdrop")
+    val tone = film.mainGenre()?.tone ?: RaisedColor
+    Box(modifier.clearAndSetSemantics {}.background(Brush.verticalGradient(listOf(tone, SurfaceColor)))) {
+        image?.let { PosterImage(it, alpha) }
+    }
+}
 
 /** The film's own background tone, taken from its poster once it has loaded; [fallback] until then. */
 @Composable

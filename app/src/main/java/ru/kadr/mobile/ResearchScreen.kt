@@ -183,7 +183,7 @@ fun ResearchScreen(lib: Library, close: () -> Unit) {
 private fun androidx.compose.foundation.lazy.LazyListScope.labItems(lib: Library, state: LabState, model: ResearchModel, showResults: () -> Unit) {
     val config = state.config
     val available = lib.catalogRatings.size
-    item { Pill("Исследовательская сборка", Lavender) }
+    item { Pill("Исследовательская сборка", Sand) }
     item { ScreenTitle("Один профиль.\nРазные бюджеты.", "Настройка воспроизводимого сравнения.") }
     item {
         Panel {
@@ -235,7 +235,7 @@ private fun budgetHint(mode: Mode, config: LabConfig, available: Int): String {
 private fun androidx.compose.foundation.lazy.LazyListScope.resultItems(state: LabState, csv: () -> Unit, manifest: () -> Unit, back: () -> Unit) {
     val run = state.last
     item { ScreenTitle("Результаты", if (run == null) "Здесь появятся данные реального запуска." else "Запуск ${run.id}") }
-    item { Pill(run?.status?.label ?: "Эксперимент ещё не выполнен", Lavender) }
+    item { Pill(run?.status?.label ?: "Эксперимент ещё не выполнен", Sand) }
     if (run != null) item {
         Text("${run.config.method.label} · ${run.config.mode.label} · история ${run.history} · ${run.dataset}",
             style = MaterialTheme.typography.bodyMedium, color = TextMuted)

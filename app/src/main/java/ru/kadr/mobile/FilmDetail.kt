@@ -44,7 +44,7 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
             Poster(film, Modifier.fillMaxSize(), large = true, description =
                 if (film.cover == 0) "Жанровая иллюстрация" else "Иллюстрация к фильму «${film.title}»")
             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Transparent, 1f to Ink)))
+                0f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Transparent, 1f to Ground)))
             Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 SquareButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", back, container = Color(0xE51A1920))
                 BookmarkButton(saved, film.title, toggle)
@@ -62,8 +62,8 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
                 if (film.year > 0) Pill(film.year.toString(), modifier = Modifier.align(Alignment.CenterVertically))
                 film.facts.minutes?.let { Pill("$it мин", modifier = Modifier.align(Alignment.CenterVertically)) }
                 film.genre.split(" · ").forEach { key ->
-                    if (onGenre == null) Pill(genreLabel(key), Lavender, Modifier.align(Alignment.CenterVertically))
-                    else SuggestionChip(onClick = { onGenre(key) }, label = { Text(genreLabel(key), color = Lavender) },
+                    if (onGenre == null) Pill(genreLabel(key), Sand, Modifier.align(Alignment.CenterVertically))
+                    else SuggestionChip(onClick = { onGenre(key) }, label = { Text(genreLabel(key), color = Sand) },
                         shape = RoundedCornerShape(50))
                 }
             }
@@ -78,7 +78,7 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
             if (saved) FilmReminderButton(film)
             if (reason != null) Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Lavender)
+                    Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Sand)
                     Text(reason, Modifier.weight(1f), style = type.bodyMedium)
                     TextButton(why) { Text("Почему?") }
                 }

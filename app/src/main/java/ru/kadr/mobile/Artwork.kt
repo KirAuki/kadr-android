@@ -41,7 +41,7 @@ fun Poster(film: Film, modifier: Modifier, large: Boolean = false, description: 
 internal fun BookmarkButton(saved: Boolean, title: String, toggle: () -> Unit, modifier: Modifier = Modifier) {
     SquareButton(if (saved) R.drawable.bookmark_on else R.drawable.bookmark,
         if (saved) "Убрать «$title» из списка «Посмотреть»" else "Сохранить «$title» в «Посмотреть»",
-        toggle, modifier, tint = if (saved) Lime else TextMain, container = OverlayColor)
+        toggle, modifier, tint = if (saved) Accent else TextMain, container = OverlayColor)
 }
 
 @Composable
@@ -67,12 +67,12 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Double?, 
                 color = OverlayColor, shape = RoundedCornerShape(8.dp)) {
                 Text("★ ${formatStars(rating)}", Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     .semantics { contentDescription = "Ваша оценка: ${formatStars(rating)} из 5" },
-                    color = Lime, style = MaterialTheme.typography.labelMedium)
+                    color = Accent, style = MaterialTheme.typography.labelMedium)
             }
             if (toggle != null) BookmarkButton(saved, film.title, toggle, Modifier.align(Alignment.TopEnd).padding(6.dp))
             else if (saved) Surface(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                 color = OverlayColor, shape = RoundedCornerShape(8.dp)) {
-                Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", Modifier.padding(5.dp).size(18.dp), tint = Lime)
+                Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", Modifier.padding(5.dp).size(18.dp), tint = Accent)
             }
         }
         // Fixed line counts keep every tile in a row the same height, so «Почему?» lines up whatever the title length.
@@ -82,7 +82,7 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Double?, 
         }
         if (why != null) Text("Почему?", Modifier.heightIn(min = 40.dp).clickable(role = Role.Button,
             onClickLabel = "Почему этот фильм?", onClick = why).wrapContentHeight(Alignment.CenterVertically),
-            color = Lime, style = MaterialTheme.typography.labelLarge)
+            color = Accent, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -113,7 +113,7 @@ internal fun ShelfHeader(title: String, showAll: (() -> Unit)?, action: String =
 internal fun FeaturedFilm(pick: Pick, reason: String, saved: Boolean, why: () -> Unit, toggle: () -> Unit, open: () -> Unit,
                           hide: (() -> Unit)? = null) {
     val film = pick.film
-    Surface(shape = RoundedCornerShape(22.dp), color = CardColor, contentColor = TextMain) {
+    Surface(shape = RoundedCornerShape(22.dp), color = SurfaceColor, contentColor = TextMain) {
         Column {
             Box {
                 Poster(film, Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(1.6f)
@@ -141,9 +141,9 @@ internal fun ReasonLine(reason: String, why: () -> Unit) {
         .clickable(role = Role.Button, onClickLabel = "Почему этот фильм?", onClick = why)
         .heightIn(min = 48.dp).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Lavender)
+        Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Sand)
         Text(reason, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("Почему?", color = Lime, style = MaterialTheme.typography.labelLarge)
+        Text("Почему?", color = Accent, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -164,7 +164,7 @@ internal fun shortReason(pick: Pick, titleOf: (Int) -> String? = { null }): Stri
 /** Placeholder of the first calculation: shapes of the hero card and a row of tiles. */
 @Composable
 internal fun RecommendationSkeleton() {
-    val block = Modifier.clip(RoundedCornerShape(16.dp)).background(CardColor)
+    val block = Modifier.clip(RoundedCornerShape(16.dp)).background(SurfaceColor)
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Подборка рассчитывается" },
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(block.fillMaxWidth().aspectRatio(1.1f))

@@ -31,7 +31,7 @@ internal fun LazyListScope.collectionItems(
     val showRated = tab == CollectionTab.Rated
     item { ScreenTitle("Моя коллекция") }
     item {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardColor).padding(5.dp).selectableGroup(),
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(SurfaceColor).padding(5.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             TabLabel("Посмотреть · ${lib.saved.size}", tab == CollectionTab.Saved, Modifier.weight(1f)) { onTab(CollectionTab.Saved) }
             TabLabel("Оценки · ${lib.ratings.size}", showRated, Modifier.weight(1f)) { onTab(CollectionTab.Rated) }
@@ -62,7 +62,7 @@ internal fun LazyListScope.collectionItems(
                 SquareButton(R.drawable.nav_settings, "Изменить оценку «${film.title}»", { editRating(film.id) })
             } else CollectionRow(film, null, { open(film.id) }) {
                 SquareButton(R.drawable.bookmark_on, "Убрать «${film.title}» из списка", { unsave(film) },
-                    tint = Lime, container = LimeTint)
+                    tint = Accent, container = AccentTint)
             }
             HorizontalDivider(Modifier.padding(top = 12.dp), color = LineColor)
         }
@@ -71,10 +71,10 @@ internal fun LazyListScope.collectionItems(
 
 @Composable
 private fun TabLabel(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Text(label, modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) LimeTint else CardColor)
+    Text(label, modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) AccentTint else SurfaceColor)
         .selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp)
         .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 8.dp),
-        color = if (selected) Lime else TextMuted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+        color = if (selected) Accent else TextMuted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable
@@ -97,7 +97,7 @@ private fun CollectionRow(film: Film, rating: Double?, open: () -> Unit, action:
 /** Compact row for one-column layouts at large font sizes. */
 @Composable
 internal fun MovieRow(film: Film, rating: Double?, saved: Boolean, open: () -> Unit) {
-    Surface(onClick = open, color = CardColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
+    Surface(onClick = open, color = SurfaceColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Poster(film, Modifier.size(64.dp, 80.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -105,7 +105,7 @@ internal fun MovieRow(film: Film, rating: Double?, saved: Boolean, open: () -> U
                 Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 if (rating != null) StarLine(rating)
             }
-            if (saved) Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", tint = Lime)
+            if (saved) Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", tint = Accent)
         }
     }
 }

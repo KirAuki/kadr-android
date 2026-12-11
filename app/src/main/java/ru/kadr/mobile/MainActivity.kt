@@ -81,7 +81,7 @@ private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 3.dp)
-            .background(CardColor, RoundedCornerShape(21.dp))
+            .background(SurfaceColor, RoundedCornerShape(21.dp))
             .border(1.dp, Color(0x0BFFFFFF), RoundedCornerShape(21.dp))
             .selectableGroup().padding(5.dp)
     ) {
@@ -91,7 +91,7 @@ private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
         FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Section.entries.forEach { item ->
                 val selected = item == current
-                val color = if (selected) Lime else Color(0xFF9996A7)
+                val color = if (selected) Accent else Color(0xFF9996A7)
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
                         .background(if (selected) Color(0x13D9F68B) else Color.Transparent)

@@ -82,7 +82,7 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun ModeOption(mode: Mode, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(CardColor).border(1.dp, if (selected) Lime.copy(alpha = 0.6f) else LineColor, shape)
+    Row(Modifier.fillMaxWidth().clip(shape).background(SurfaceColor).border(1.dp, if (selected) Accent.copy(alpha = 0.6f) else LineColor, shape)
         .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         RadioButton(selected, null)

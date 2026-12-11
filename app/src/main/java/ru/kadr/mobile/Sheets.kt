@@ -32,7 +32,7 @@ internal const val SHEET_TAG = "sheet"
 @Composable
 internal fun KadrSheet(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = CardColor, contentColor = TextMain) {
+        containerColor = SurfaceColor, contentColor = TextMain) {
         Column(Modifier.fillMaxWidth().testTag(SHEET_TAG).imePadding().verticalScroll(rememberScrollState())
             .padding(start = ScreenPadding, end = ScreenPadding, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
@@ -169,7 +169,7 @@ internal fun Explanation(pick: Pick, basis: Film?, basisRating: Double?, close: 
                 "Ваших оценок пока мало, поэтому здесь фильмы, которые высоко оценили зрители MovieLens.")
         }
         if (basis != null) Panel {
-            Text("Основание", color = Lavender, fontWeight = FontWeight.Bold)
+            Text("Основание", color = Sand, fontWeight = FontWeight.Bold)
             Text("«${basis.title}»" + (basisRating?.let { " · ваша оценка: ${formatStars(it)}" } ?: ""))
             TextButton({ open(basis.id) }, contentPadding = PaddingValues(0.dp)) { Text("Открыть фильм →") }
         }
@@ -181,7 +181,7 @@ internal fun Explanation(pick: Pick, basis: Film?, basisRating: Double?, close: 
 private fun ExplanationStep(icon: Int, title: String, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(RaisedColor), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Lavender)
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Sand)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

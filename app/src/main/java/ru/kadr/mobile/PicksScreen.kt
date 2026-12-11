@@ -69,7 +69,7 @@ internal fun AllPicksScreen(modifier: Modifier, lib: Library, state: Recommendat
 @Composable
 private fun PickRow(pick: Pick, reason: String, saved: Boolean, actions: PickActions) {
     val film = pick.film
-    Surface(onClick = { actions.open(film.id) }, color = CardColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
+    Surface(onClick = { actions.open(film.id) }, color = SurfaceColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Poster(film, Modifier.size(72.dp, 96.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -105,7 +105,7 @@ internal fun PeopleBlock(facts: FilmFacts, favorites: Set<String>, open: (Credit
                         val favorite = person.id in favorites
                         AssistChip({ open(person) }, { Text(person.name) }, shape = RoundedCornerShape(50),
                             leadingIcon = if (favorite) ({
-                                Icon(Icons.Default.Favorite, "В любимых", Modifier.size(16.dp), tint = Lime)
+                                Icon(Icons.Default.Favorite, "В любимых", Modifier.size(16.dp), tint = Accent)
                             }) else null)
                     }
                 }
@@ -157,12 +157,12 @@ internal fun HiddenSheet(lib: Library, unhide: (Int) -> Unit, close: () -> Unit)
 @Composable
 internal fun FavoriteRow(person: FavoritePerson, films: Int, open: () -> Unit, remove: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Surface(onClick = open, Modifier.weight(1f), color = CardColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
+        Surface(onClick = open, Modifier.weight(1f), color = SurfaceColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp)) {
                 Text(person.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(plural(films, "фильм", "фильма", "фильмов") + " в каталоге", style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
         }
-        IconButton(remove) { Icon(Icons.Default.Favorite, "Убрать «${person.name}» из любимых", tint = Lime) }
+        IconButton(remove) { Icon(Icons.Default.Favorite, "Убрать «${person.name}» из любимых", tint = Accent) }
     }
 }

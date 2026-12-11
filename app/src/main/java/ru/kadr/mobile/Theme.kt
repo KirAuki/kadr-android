@@ -23,59 +23,102 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Palette from project-plan/02-product-and-screens.md, «Визуальная концепция».
-internal val Lime = Color(0xFFD9F68B)
-internal val Ink = Color(0xFF101014)
-internal val CardColor = Color(0xFF1B1B23)
-internal val RaisedColor = Color(0xFF24242E)
-internal val LineColor = Color(0xFF30303B)
-internal val TextMain = Color(0xFFF5F4F8)
-internal val TextMuted = Color(0xFFAAA8BA)
-internal val Lavender = Color(0xFFB9A8FF)
-internal val LimeTint = Color(0xFF2B311F)
+// «Тёплый зал», research/experiments/2026-12-11-design-concepts.md. Contrast on Ground (WCAG 2.1):
+// text 16.5, muted 8.9, accent 8.2, sand 12.0, danger 9.9; LineColor and StarOff 3.8 (non-text, ≥ 3 on every surface).
+internal val Accent = Color(0xFFFF8A65)
+internal val Ground = Color(0xFF15100E)
+internal val SurfaceColor = Color(0xFF221A17)
+internal val RaisedColor = Color(0xFF2E2420)
+/** Borders of controls (fields, chips, outlined buttons): must stay ≥ 3:1, WCAG 1.4.11. */
+internal val LineColor = Color(0xFF7D6C63)
+/** Decorative separators only: never the sole outline of a control. */
+internal val DividerColor = Color(0xFF30251F)
+internal val TextMain = Color(0xFFF6EEE8)
+internal val TextMuted = Color(0xFFBFAFA5)
+internal val Sand = Color(0xFFE9C9A8)
+internal val AccentTint = Color(0xFF3A2219)
 internal val Danger = Color(0xFFF2A7B8)
-private val StarOff = Color(0xFF55536A)
+private val StarOff = Color(0xFF7D6C63)
 
 internal val KadrColors = darkColorScheme(
-    primary = Lime, onPrimary = Ink, background = Ink, onBackground = TextMain, surface = Ink, onSurface = TextMain,
-    surfaceVariant = CardColor, onSurfaceVariant = TextMuted, secondary = Lavender, onSecondary = Ink,
-    secondaryContainer = LimeTint, onSecondaryContainer = Lime, outline = LineColor, outlineVariant = LineColor,
-    surfaceContainerLowest = Ink, surfaceContainerLow = CardColor, surfaceContainer = CardColor,
-    surfaceContainerHigh = RaisedColor, surfaceContainerHighest = RaisedColor, error = Danger, onError = Ink)
+    primary = Accent, onPrimary = Ground, background = Ground, onBackground = TextMain, surface = Ground, onSurface = TextMain,
+    surfaceVariant = SurfaceColor, onSurfaceVariant = TextMuted, secondary = Sand, onSecondary = Ground,
+    secondaryContainer = AccentTint, onSecondaryContainer = Accent, outline = LineColor, outlineVariant = DividerColor,
+    surfaceContainerLowest = Ground, surfaceContainerLow = SurfaceColor, surfaceContainer = SurfaceColor,
+    surfaceContainerHigh = RaisedColor, surfaceContainerHighest = RaisedColor, error = Danger, onError = Ground)
 
-internal val ScreenPadding = 20.dp
-internal val ButtonShape = RoundedCornerShape(16.dp)
+/** Static Latin + Cyrillic cuts made by research/design/subset_fonts.py (≈ 74 KB deflated in the APK). */
+internal val Onest = FontFamily(Font(R.font.onest_regular, FontWeight.Normal), Font(R.font.onest_semibold, FontWeight.SemiBold))
+internal val Literata = FontFamily(Font(R.font.literata_bold, FontWeight.Bold))
+
+/** Literata only for display and headlines (titles of screens and films); Onest for everything read or tapped. */
+internal val KadrType = Typography(
+    displaySmall = TextStyle(fontFamily = Literata, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp),
+    headlineMedium = TextStyle(fontFamily = Literata, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
+    headlineSmall = TextStyle(fontFamily = Literata, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    titleLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
+    titleSmall = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+    bodyLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp),
+    bodyMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+    labelMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp),
+    labelSmall = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp))
+
+/** Spacing scale: every gap and padding is one of these. */
+internal object Space {
+    val xs = 4.dp; val s = 8.dp; val m = 12.dp; val l = 16.dp; val xl = 20.dp; val xxl = 28.dp
+}
+
+/** Corner radii: small parts, posters, cards, hero blocks, and fully rounded pills. */
+internal object Radius {
+    val s = RoundedCornerShape(8.dp); val m = RoundedCornerShape(12.dp); val l = RoundedCornerShape(16.dp)
+    val xl = RoundedCornerShape(22.dp); val pill = RoundedCornerShape(50)
+}
+
+/** Minimum touch target, WCAG 2.5.8 and Material: every tappable element is at least this tall and wide. */
+internal val TouchTarget = 48.dp
+
+internal val ScreenPadding = Space.xl
+internal val ButtonShape = Radius.pill
 
 @Composable
-internal fun KadrTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = KadrColors, content = content)
+internal fun KadrTheme(content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = KadrColors, typography = KadrType, shapes = Shapes(
+        extraSmall = Radius.s, small = Radius.m, medium = Radius.l, large = Radius.xl, extraLarge = Radius.xl), content = content)
 
 @Composable
 internal fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = TextMuted)
     }
 }
 
 @Composable
 internal fun Brand(modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(painterResource(R.drawable.kadr), null, Modifier.size(32.dp), tint = Color.Unspecified)
-        Text("Кадр", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Icon(painterResource(R.drawable.kadr), null, Modifier.size(32.dp).clip(Radius.s), tint = Color.Unspecified)
+        Text("Кадр", style = MaterialTheme.typography.titleLarge)
     }
 }
 
 @Composable
 internal fun SquareButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                          tint: Color = TextMain, container: Color = CardColor) {
+                          tint: Color = TextMain, container: Color = SurfaceColor) {
     FilledIconButton(onClick, modifier.size(48.dp), shape = RoundedCornerShape(14.dp),
         colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = tint)) {
         Icon(painterResource(icon), description, Modifier.size(22.dp))
@@ -84,7 +127,7 @@ internal fun SquareButton(@DrawableRes icon: Int, description: String, onClick: 
 
 @Composable
 internal fun SquareButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                          tint: Color = TextMain, container: Color = CardColor) {
+                          tint: Color = TextMain, container: Color = SurfaceColor) {
     FilledIconButton(onClick, modifier.size(48.dp), shape = RoundedCornerShape(14.dp),
         colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = tint)) {
         Icon(icon, description, Modifier.size(22.dp))
@@ -104,7 +147,7 @@ internal fun BackHeader(caption: String, back: () -> Unit) {
 internal fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                            leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled, shape = ButtonShape,
-        colors = ButtonDefaults.buttonColors(disabledContainerColor = Lime.copy(alpha = 0.35f), disabledContentColor = Ink.copy(alpha = 0.7f)),
+        colors = ButtonDefaults.buttonColors(disabledContainerColor = Accent.copy(alpha = 0.35f), disabledContentColor = Ground.copy(alpha = 0.7f)),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
         if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
         Text(text, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -125,7 +168,7 @@ internal fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifi
 
 @Composable
 internal fun Pill(text: String, color: Color = TextMain, modifier: Modifier = Modifier) {
-    Text(text, modifier.border(1.dp, LineColor, RoundedCornerShape(50)).background(CardColor, RoundedCornerShape(50))
+    Text(text, modifier.border(1.dp, LineColor, RoundedCornerShape(50)).background(SurfaceColor, RoundedCornerShape(50))
         .padding(horizontal = 12.dp, vertical = 6.dp), color = color, style = MaterialTheme.typography.labelMedium)
 }
 
@@ -140,7 +183,7 @@ internal fun SheetHeader(title: String, close: () -> Unit) {
 
 @Composable
 internal fun Panel(modifier: Modifier = Modifier, border: Color = LineColor, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardColor)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SurfaceColor)
         .border(1.dp, border, RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
@@ -150,8 +193,8 @@ internal fun EmptyState(@DrawableRes icon: Int, title: String, text: String, act
                         secondary: String? = null, onSecondary: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(CardColor), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(28.dp), tint = Lavender)
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(SurfaceColor), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(28.dp), tint = Sand)
         }
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
@@ -168,10 +211,10 @@ internal fun formatStars(rating: Double): String =
 @Composable
 private fun RatingStar(n: Int, rating: Double, size: Int) {
     Box {
-        Icon(Icons.Default.Star, null, Modifier.size(size.dp), tint = if (n <= rating) Lime else StarOff)
+        Icon(Icons.Default.Star, null, Modifier.size(size.dp), tint = if (n <= rating) Accent else StarOff)
         if (n - 0.5 == rating) Icon(Icons.Default.Star, null, Modifier.size(size.dp).drawWithContent {
             clipRect(right = this.size.width / 2) { this@drawWithContent.drawContent() }
-        }, tint = Lime)
+        }, tint = Accent)
     }
 }
 

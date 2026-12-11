@@ -95,12 +95,12 @@ internal fun LazyListScope.catalogItems(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(query, onQuery, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(16.dp),
                 placeholder = { Text("Название, имя или сюжет") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = CardColor, focusedContainerColor = CardColor,
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SurfaceColor, focusedContainerColor = SurfaceColor,
                     unfocusedBorderColor = LineColor),
                 trailingIcon = if (query.isEmpty()) null else ({
                     IconButton({ onQuery("") }) { Icon(Icons.Default.Close, "Очистить поиск") }
                 }))
-            BadgedBox(badge = { if (filter.count > 0) Badge(containerColor = Lime, contentColor = Ink) { Text("${filter.count}") } }) {
+            BadgedBox(badge = { if (filter.count > 0) Badge(containerColor = Accent, contentColor = Ground) { Text("${filter.count}") } }) {
                 SquareButton(R.drawable.nav_settings,
                     if (filter.count == 0) "Фильтры" else "Фильтры, активных: ${filter.count}", openFilters, Modifier.size(56.dp))
             }

@@ -57,12 +57,12 @@ internal fun LazyListScope.homeItems(lib: Library, state: Recommendations, actio
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (starting) "ПОПУЛЯРНОЕ ДЛЯ НАЧАЛА" else "ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ", Modifier.weight(1f),
-                    color = Lime, fontSize = 11.sp, letterSpacing = 1.4.sp)
+                    color = Accent, fontSize = 11.sp, letterSpacing = 1.4.sp)
                 if (state.computing && ranking != null) CircularProgressIndicator(
                     Modifier.size(16.dp).semantics { contentDescription = "Подборка обновляется" }, strokeWidth = 2.dp)
                 else IconButton(actions.retry) { Icon(Icons.Default.Refresh, "Обновить подборку", tint = TextMuted) }
             }
-            Text(buildAnnotatedString { append("Ваш "); withStyle(SpanStyle(color = Lime)) { append("вечер.") } },
+            Text(buildAnnotatedString { append("Ваш "); withStyle(SpanStyle(color = Accent)) { append("вечер.") } },
                 fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-1.2).sp, fontWeight = FontWeight.Bold)
         }
     }

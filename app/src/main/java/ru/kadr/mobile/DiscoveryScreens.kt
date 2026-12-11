@@ -52,10 +52,10 @@ internal fun WelcomeScreen(lib: Library, pickFilms: () -> Unit, browse: () -> Un
                         .zIndex(if (side == 0) 1f else 0f).shadow(12.dp, RoundedCornerShape(12.dp)))
                 }
             }
-            Text("ВАШ ВКУС. ВАШ ВЫБОР.", color = Lime, fontSize = 11.sp, letterSpacing = 1.4.sp)
+            Text("ВАШ ВКУС. ВАШ ВЫБОР.", color = Accent, fontSize = 11.sp, letterSpacing = 1.4.sp)
             Text(buildAnnotatedString {
                 append("Всё начинается\nс ")
-                withStyle(SpanStyle(color = Lime, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)) {
+                withStyle(SpanStyle(color = Accent, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)) {
                     append("хорошего кино.")
                 }
             }, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
@@ -105,7 +105,7 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
             item(span = { GridItemSpan(maxLineSpan) }) { ScreenTitle("Что вы уже смотрели?", "Хватит нескольких оценок.") }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pill("Оценено: " + lib.catalogRatings.size, Lavender)
+                    Pill("Оценено: " + lib.catalogRatings.size, Sand)
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -126,7 +126,7 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
                 StarterCard(film, drafts[film.id] ?: lib.ratings[film.id] ?: 0.0) { rate(film.id, it) }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Ink).padding(horizontal = ScreenPadding, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(Ground).padding(horizontal = ScreenPadding, vertical = 8.dp)) {
             HorizontalDivider(color = LineColor, modifier = Modifier.padding(bottom = 10.dp))
             PrimaryButton("Готово, показать подборку", done, Modifier.fillMaxWidth())
             TextButton(done, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Продолжить без новых оценок", color = TextMuted) }

@@ -27,14 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val OverlayColor = Color(0xE51A1920)
-
-/** Bookmark toggle drawn over artwork: the same control on the hero card, tiles and the film page. */
+/** Bookmark toggle: the same control on the hero card, tiles and the film page; [style] Overlay when drawn over a poster. */
 @Composable
-internal fun BookmarkButton(saved: Boolean, title: String, toggle: () -> Unit, modifier: Modifier = Modifier) {
-    SquareButton(if (saved) R.drawable.bookmark_on else R.drawable.bookmark,
+internal fun BookmarkButton(saved: Boolean, title: String, toggle: () -> Unit, modifier: Modifier = Modifier,
+                            style: IconStyle = IconStyle.Overlay) {
+    RoundIconButton(painterResource(if (saved) R.drawable.bookmark_on else R.drawable.bookmark),
         if (saved) "Убрать «$title» из списка «Посмотреть»" else "Сохранить «$title» в «Посмотреть»",
-        toggle, modifier, tint = if (saved) Accent else TextMain, container = OverlayColor)
+        toggle, modifier, style, tint = if (saved) Accent else TextMain)
 }
 
 @Composable
@@ -57,14 +56,14 @@ fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Double?, 
         Box {
             Poster(film, Modifier.fillMaxWidth().aspectRatio(0.82f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open))
             if (rating != null) Surface(modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                color = OverlayColor, shape = RoundedCornerShape(8.dp)) {
+                color = Scrim, shape = RoundedCornerShape(8.dp)) {
                 Text("★ ${formatStars(rating)}", Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     .semantics { contentDescription = "Ваша оценка: ${formatStars(rating)} из 5" },
                     color = Accent, style = MaterialTheme.typography.labelMedium)
             }
             if (toggle != null) BookmarkButton(saved, film.title, toggle, Modifier.align(Alignment.TopEnd).padding(6.dp))
             else if (saved) Surface(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                color = OverlayColor, shape = RoundedCornerShape(8.dp)) {
+                color = Scrim, shape = RoundedCornerShape(8.dp)) {
                 Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", Modifier.padding(5.dp).size(18.dp), tint = Accent)
             }
         }

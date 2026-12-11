@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -50,6 +51,8 @@ internal val TextMuted = Color(0xFFBFAFA5)
 internal val Sand = Color(0xFFE9C9A8)
 internal val AccentTint = Color(0xFF3A2219)
 internal val Danger = Color(0xFFF2A7B8)
+/** Dark veil under controls drawn over posters: keeps their icons at ≥ 3:1 whatever the picture. */
+internal val Scrim = Color(0xE615100E)
 private val StarOff = Color(0xFF7D6C63)
 
 internal val KadrColors = darkColorScheme(
@@ -94,6 +97,9 @@ internal val TouchTarget = 48.dp
 
 internal val ScreenPadding = Space.xl
 internal val ButtonShape = Radius.pill
+internal val ButtonPadding = PaddingValues(horizontal = Space.xl, vertical = Space.s)
+/** Bottom sheets: the large radius on the top corners only. */
+internal val SheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
 
 @Composable
 internal fun KadrTheme(content: @Composable () -> Unit) =
@@ -146,23 +152,24 @@ internal fun BackHeader(caption: String, back: () -> Unit) {
 @Composable
 internal fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                            leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
-    Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled, shape = ButtonShape,
-        colors = ButtonDefaults.buttonColors(disabledContainerColor = Accent.copy(alpha = 0.35f), disabledContentColor = Ground.copy(alpha = 0.7f)),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-        if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
-        Text(text, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
+    // Disabled keeps the accent hue at low alpha, so it still reads as «the main action, not yet available».
+    Button(onClick, modifier.heightIn(min = TouchTarget), enabled = enabled, shape = ButtonShape,
+        colors = ButtonDefaults.buttonColors(disabledContainerColor = Accent.copy(alpha = 0.3f), disabledContentColor = TextMain.copy(alpha = 0.6f)),
+        contentPadding = ButtonPadding) {
+        if (leading != null) { leading(); Spacer(Modifier.width(Space.s)) }
+        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        if (trailing != null) { Spacer(Modifier.width(Space.s)); trailing() }
     }
 }
 
 @Composable
 internal fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                              leading: (@Composable () -> Unit)? = null) {
-    Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled, shape = ButtonShape,
+    Button(onClick, modifier.heightIn(min = TouchTarget), enabled = enabled, shape = ButtonShape,
         colors = ButtonDefaults.buttonColors(containerColor = RaisedColor, contentColor = TextMain),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-        if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
-        Text(text, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        contentPadding = ButtonPadding) {
+        if (leading != null) { leading(); Spacer(Modifier.width(Space.s)) }
+        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 
@@ -176,8 +183,8 @@ internal fun Pill(text: String, color: Color = TextMain, modifier: Modifier = Mo
 @Composable
 internal fun SheetHeader(title: String, close: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-        IconButton(close) { Icon(Icons.Default.Close, "Закрыть") }
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        IconButton(close, Modifier.size(TouchTarget)) { Icon(Icons.Default.Close, "Закрыть", tint = TextMuted) }
     }
 }
 
@@ -191,15 +198,17 @@ internal fun Panel(modifier: Modifier = Modifier, border: Color = LineColor, con
 @Composable
 internal fun EmptyState(@DrawableRes icon: Int, title: String, text: String, action: String, onAction: () -> Unit,
                         secondary: String? = null, onSecondary: () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(SurfaceColor), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(28.dp), tint = Sand)
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xxl, horizontal = Space.s),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(AccentTint), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(30.dp), tint = Accent)
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(text, Modifier.widthIn(max = 340.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted,
+            textAlign = TextAlign.Center)
+        Spacer(Modifier.height(Space.xs))
         PrimaryButton(action, onAction)
-        if (secondary != null) TextButton(onSecondary) { Text(secondary) }
+        if (secondary != null) QuietButton(secondary, onSecondary, color = TextMuted)
     }
 }
 

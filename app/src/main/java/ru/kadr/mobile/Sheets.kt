@@ -32,7 +32,8 @@ internal const val SHEET_TAG = "sheet"
 @Composable
 internal fun KadrSheet(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = SurfaceColor, contentColor = TextMain) {
+        shape = SheetShape, containerColor = SurfaceColor, contentColor = TextMain,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = LineColor) }) {
         Column(Modifier.fillMaxWidth().testTag(SHEET_TAG).imePadding().verticalScroll(rememberScrollState())
             .padding(start = ScreenPadding, end = ScreenPadding, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), content = content)

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Обложка без постера</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="position: relative; overflow: hidden; width: {{w}}px; height: {{h}}px; border-radius: {{radius}}px; background: {{bg}}; font-family: Onest, system-ui, sans-serif">
+  <div aria-hidden="true" style="position: absolute; left: {{s1.l}}px; top: {{s1.t}}px; width: {{s1.w}}px; height: {{s1.h}}px; border-radius: {{s1.r}}; background: {{s1.bg}}; border: {{s1.b}}; opacity: {{s1.op}}; clip-path: {{s1.clip}}; transform: rotate({{s1.rot}}deg); box-sizing: border-box"></div>
+  <div aria-hidden="true" style="position: absolute; left: {{s2.l}}px; top: {{s2.t}}px; width: {{s2.w}}px; height: {{s2.h}}px; border-radius: {{s2.r}}; background: {{s2.bg}}; border: {{s2.b}}; opacity: {{s2.op}}; clip-path: {{s2.clip}}; transform: rotate({{s2.rot}}deg); box-sizing: border-box"></div>
+  <div aria-hidden="true" style="position: absolute; left: {{s3.l}}px; top: {{s3.t}}px; width: {{s3.w}}px; height: {{s3.h}}px; border-radius: {{s3.r}}; background: {{s3.bg}}; border: {{s3.b}}; opacity: {{s3.op}}; clip-path: {{s3.clip}}; transform: rotate({{s3.rot}}deg); box-sizing: border-box"></div>
+  <sc-if value="{{showYear}}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; left: {{pad}}px; top: {{pad}}px; font-size: {{yearSize}}px; font-weight: 600; letter-spacing: 0.08em; color: {{ink}}; opacity: 0.85">{{year}}</div>
+  </sc-if>
+  <sc-if value="{{showTitle}}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; left: {{pad}}px; right: {{pad}}px; bottom: {{pad}}px; font-family: Literata, Georgia, serif; font-weight: 700; font-size: {{titleSize}}px; line-height: 1.08; color: {{ink}}; overflow-wrap: anywhere">{{title}}</div>
+  </sc-if>
+  <sc-if value="{{showMono}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-family: Literata, Georgia, serif; font-weight: 700; font-size: {{monoSize}}px; color: {{ink}}">{{mono}}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"title":{"editor":"text","default":"Унесённые призраками"},"year":{"editor":"text","default":"2001"},"genre":{"editor":"enum","options":["animation","fantasy","mystery","crime","scifi","adventure","drama","comedy","romance","thriller","war","horror","western","documentary"],"default":"animation"},"seed":{"editor":"int","default":3},"w":{"editor":"int","default":180},"h":{"editor":"int","default":240},"variant":{"editor":"enum","options":["poster","mono","art"],"default":"poster"},"radius":{"editor":"int","default":14},"$preview":{"width":180,"height":240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const W = p.w ?? 180, H = p.h ?? 240, seed = p.seed ?? 3, variant = p.variant ?? 'poster';
+    const title = p.title ?? 'Унесённые призраками', genre = p.genre ?? 'animation';
+    // Small deterministic jitter from the film id: the same film always looks the same.
+    const rnd = (k) => { const x = Math.sin(seed * 97.13 + k * 13.7) * 43758.5453; return x - Math.floor(x); };
+    const j = (k, span) => (rnd(k) - 0.5) * span;
+    const none = { l: 0, t: 0, w: 0, h: 0, r: '0', bg: 'transparent', b: 'none', op: 1, clip: 'none', rot: 0 };
+    const circle = (cx, cy, d, bg, extra) => Object.assign({}, none, { l: cx - d / 2, t: cy - d / 2, w: d, h: d, r: '50%', bg }, extra || {});
+    const rect = (l, t, w, h, bg, extra) => Object.assign({}, none, { l, t, w, h, bg }, extra || {});
+    const animHues = ['#E2774A', '#D65A8E', '#A07CE4', '#4F8F5A', '#E0A33A', '#3F7FD9'];
+    const P = {
+      animation: { bg: animHues[seed % animHues.length], ink: '#17141A', shapes: () => [
+        circle(W * (0.22 + j(1, 0.2)), H * (0.62 + j(2, 0.1)), W * 0.62, 'rgba(255,240,214,0.55)'),
+        circle(W * (0.78 + j(3, 0.1)), H * (0.2 + j(4, 0.1)), W * 0.34, 'rgba(23,20,26,0.18)'),
+        circle(W * (0.62 + j(5, 0.2)), H * (0.46 + j(6, 0.1)), W * 0.16, 'rgba(255,255,255,0.75)')] },
+      fantasy: { bg: '#2F5D50', ink: '#F4F1EA', shapes: () => [
+        circle(W * (0.66 + j(1, 0.16)), H * (0.24 + j(2, 0.08)), W * 0.44, '#E9E2C8'),
+        circle(W * (0.25 + j(3, 0.2)), H * 0.14, W * 0.05, '#E9E2C8', { op: 0.6 }),
+        rect(0, H * 0.58, W, H * 0.42, '#22463C', { clip: 'polygon(0 30%, 35% 0, 60% 22%, 100% 5%, 100% 100%, 0 100%)' })] },
+      mystery: { bg: '#2B3A8F', ink: '#F4F1EA', shapes: () => [
+        circle(W * (0.5 + j(1, 0.2)), H * 0.26, W * 0.3, '#E8B04B'),
+        rect(W * (0.5 + j(1, 0.2)) - W * 0.11, H * 0.3, W * 0.22, H * 0.24, '#E8B04B', { clip: 'polygon(32% 0, 68% 0, 100% 100%, 0 100%)' }),
+        rect(0, 0, W, H, 'repeating-linear-gradient(0deg, rgba(0,0,0,0.12) 0 2px, transparent 2px 9px)')] },
+      crime: { bg: '#8A2E2A', ink: '#F4F1EA', shapes: () => [
+        rect(-W * 0.2, -H * 0.1, W * 1.4, H * 1.2, 'repeating-linear-gradient(90deg, rgba(20,10,10,0.42) 0 9px, transparent 9px 20px)', { rot: 18 + j(1, 14) }),
+        circle(W * (0.7 + j(2, 0.15)), H * (0.28 + j(3, 0.1)), W * 0.2, '#F2E6D8'),
+        none] },
+      scifi: { bg: '#13294B', ink: '#F4F1EA', shapes: () => [
+        circle(W * (0.55 + j(1, 0.2)), H * (0.32 + j(2, 0.1)), W * 0.78, 'transparent', { b: '2px solid #7FD1C7' }),
+        circle(W * (0.18 + j(3, 0.1)), H * (0.3 + j(4, 0.1)), W * 0.1, '#7FD1C7'),
+        circle(W * (0.55 + j(1, 0.2)), H * (0.32 + j(2, 0.1)), W * 0.22, '#2C4F86')] },
+      adventure: { bg: '#C9772E', ink: '#17141A', shapes: () => [
+        rect(-W * 0.1, H * 0.38, W * 0.8, H * 0.4, '#6B3A1E', { clip: 'polygon(50% 0, 100% 100%, 0 100%)' }),
+        rect(W * 0.35, H * 0.46, W * 0.8, H * 0.32, '#8A4B24', { clip: 'polygon(50% 0, 100% 100%, 0 100%)' }),
+        circle(W * (0.74 + j(1, 0.1)), H * 0.2, W * 0.2, '#F7D9A8')] },
+      drama: { bg: '#4B3F63', ink: '#F4F1EA', shapes: () => [rect(0, H * (0.5 + j(1, 0.1)), W, H, '#6A5A86'), circle(W * 0.3, H * 0.5, W * 0.3, '#E9C9A8', { op: 0.85 }), none] },
+      comedy: { bg: '#F2C94C', ink: '#17141A', shapes: () => [rect(0, 0, W, H, 'radial-gradient(circle, rgba(23,20,26,0.22) 2px, transparent 2.5px) 0 0 / 14px 14px'), circle(W * 0.7, H * 0.25, W * 0.3, '#E2574C'), none] },
+      romance: { bg: '#B9506F', ink: '#F4F1EA', shapes: () => [circle(W * 0.4, H * 0.3, W * 0.42, '#F2B6C3', { op: 0.85 }), circle(W * 0.62, H * 0.34, W * 0.42, '#7A2B48', { op: 0.6 }), none] },
+      thriller: { bg: '#1F3B3A', ink: '#F4F1EA', shapes: () => [rect(W * 0.1, H * 0.05, W * 0.9, H * 0.55, '#D94F30', { clip: 'polygon(100% 0, 100% 100%, 0 100%)' }), none, none] },
+      war: { bg: '#4E5B3A', ink: '#F4F1EA', shapes: () => [rect(0, H * 0.15, W, H * 0.08, '#C9B27A'), rect(0, H * 0.3, W, H * 0.08, '#C9B27A', { op: 0.6 }), rect(0, H * 0.45, W, H * 0.08, '#C9B27A', { op: 0.3 })] },
+      horror: { bg: '#2A0C10', ink: '#F4F1EA', shapes: () => [rect(0, H * 0.35, W, H * 0.3, '#8F1D25', { clip: 'polygon(0 40%, 12% 0, 25% 45%, 40% 5%, 55% 50%, 70% 10%, 85% 55%, 100% 15%, 100% 100%, 0 100%)' }), none, none] },
+      western: { bg: '#B5562B', ink: '#17141A', shapes: () => [circle(W * 0.5, H * 0.5, W * 0.7, '#F2C46B'), rect(0, H * 0.5, W, H * 0.5, '#7A3418'), none] },
+      documentary: { bg: '#3E4A52', ink: '#F4F1EA', shapes: () => [rect(0, 0, W, H, 'linear-gradient(rgba(255,255,255,0.10) 1px, transparent 1px) 0 0 / 100% 16px, linear-gradient(90deg, rgba(255,255,255,0.10) 1px, transparent 1px) 0 0 / 16px 100%'), circle(W * 0.7, H * 0.3, W * 0.12, '#E8B04B'), none] },
+    };
+    const pal = P[genre] || P.drama;
+    const [s1, s2, s3] = pal.shapes();
+    const words = title.split(' ').filter(Boolean);
+    const mono = (words.length > 1 ? words[0][0] + words[1][0] : title.slice(0, 2)).toUpperCase();
+    const titleSize = Math.max(11, Math.round(W * (title.length > 26 ? 0.095 : 0.115)));
+    return {
+      w: W, h: H, radius: p.radius ?? 14, bg: pal.bg, ink: pal.ink, s1, s2, s3,
+      title, year: p.year ?? '2001', mono, pad: Math.round(W * 0.07),
+      titleSize, yearSize: Math.max(9, Math.round(W * 0.06)), monoSize: Math.round(W * 0.38),
+      showTitle: variant === 'poster', showYear: variant === 'poster' && W >= 90, showMono: variant === 'mono',
+    };
+  }
+}
+</script>
+</body>
+</html>

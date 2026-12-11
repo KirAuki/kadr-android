@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>А · Афиша — карточка фильма</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:#D9F68B}a:hover{color:#EEFFC0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #121114; color: #F4F1EA; font-family: Onest, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <div style="flex: 0 0 auto; height: 60px; padding: 8px 12px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between">
+    <button aria-label="Назад" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1D1B21; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"></path></svg>
+    </button>
+
+    <button aria-label="Сохранить «Помни» на потом" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1D1B21; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
+    </button>
+  </div>
+  <div style="flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 8px 20px 0; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; gap: 16px; align-items: flex-end">
+      <dc-import name="Cover" title="Помни" year="2000" genre="mystery" seed="4226" w="{{ 136 }}" h="{{ 190 }}" radius="{{ 14 }}" hint-size="136px,190px"></dc-import>
+      <div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-family: Literata, Georgia, serif; font-weight: 700; font-size: 32px; line-height: 36px">Помни</h1>
+        <div style="font-size: 14px; color: #B8B3C0">Memento · США</div>
+        <div style="font-size: 15px; line-height: 21px">2000 · 1 ч 53 мин</div>
+        <div style="font-size: 15px; line-height: 21px">★ 4,1 <span style="color: #B8B3C0">· 42 897 оценок</span></div>
+      </div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <a href="#" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #6E6A78; display: flex; align-items: center; gap: 6px; color: #F4F1EA; text-decoration: none; font-size: 14px">Детектив <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"></path></svg></a>
+      <a href="#" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #6E6A78; display: flex; align-items: center; gap: 6px; color: #F4F1EA; text-decoration: none; font-size: 14px">Триллер <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"></path></svg></a>
+    </div>
+    <div style="display: flex; gap: 10px">
+      <button style="flex: 1 1 0; height: 52px; border-radius: 14px; border: 0; background: #D9F68B; color: #121114; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.7l6.2-.9z"></path></svg>Оценить</button>
+      <button style="flex: 1 1 0; height: 52px; border-radius: 14px; border: 1px solid #6E6A78; background: transparent; font-size: 16px; font-weight: 600">Посмотреть позже</button>
+    </div>
+    <div style="padding: 14px 16px; border-radius: 16px; background: #1D1B21; display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 13px; font-weight: 600; color: #C9BCFF">Почему в подборке</div>
+      <div style="font-size: 15px; line-height: 21px">Зрители, поставившие 5 фильму «Побег из Шоушенка», высоко оценили и этот.</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-family: Literata, Georgia, serif; font-weight: 700; font-size: 20px">Сюжет</h2>
+      <div style="font-size: 16px; line-height: 24px">Леонард Шелби, следователь страховой компании, разыскивает убийцу своей жены. После травмы он не запоминает ничего нового и оставляет себе записки, фотографии и татуировки.</div>
+      <a href="#" style="font-size: 14px; font-weight: 600">Читать полностью</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 21px">
+      <div><span style="color: #B8B3C0">Режиссёр и сценарист</span> <a href="#" style="color: #F4F1EA">Кристофер Нолан</a></div>
+      <div><span style="color: #B8B3C0">В ролях</span> <a href="#" style="color: #F4F1EA">Гай Пирс</a>, <a href="#" style="color: #F4F1EA">Керри-Энн Мосс</a>, <a href="#" style="color: #F4F1EA">Джо Пантолиано</a> и ещё 3</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>В · Пульт — Для вас</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #15161A; color: #ECEDEF; font-family: Roboto, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <div style="flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+    <div style="padding: 14px 16px 8px; display: flex; align-items: center; justify-content: space-between">
+      <div>
+        <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 500">Что посмотреть</h1>
+        <div style="font-size: 14px; line-height: 20px; color: #A3A7AF">Сейчас 20:20 · по 30 оценкам</div>
+      </div>
+      <button aria-label="Сортировка: по совпадению" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ECEDEF" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+      </button>
+    </div>
+    <div role="radiogroup" aria-label="Сколько есть времени" style="margin: 4px 16px 8px; display: flex; height: 48px; border: 1px solid #70747D; border-radius: 24px; overflow: hidden">
+      <button role="radio" aria-checked="false" style="flex: 1; border: 0; background: transparent; font-size: 14px; font-weight: 500">Любое</button>
+      <button role="radio" aria-checked="true" style="flex: 1; border: 0; border-left: 1px solid #70747D; border-right: 1px solid #70747D; background: #2B311F; color: #D9F68B; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D9F68B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>До 2 ч</button>
+      <button role="radio" aria-checked="false" style="flex: 1; border: 0; background: transparent; font-size: 14px; font-weight: 500">До 1,5 ч</button>
+    </div>
+    <div style="padding: 8px 16px 4px; font-size: 13px; line-height: 18px; font-weight: 500; color: #A3A7AF">Успеете до 22:20 · лучшие совпадения сверху</div>
+    <div role="list" style="display: flex; flex-direction: column">
+      <div role="listitem" style="display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 16px; border-bottom: 1px solid #2A2C33">
+        <dc-import name="Cover" title="Помни" year="2000" genre="mystery" seed="4226" variant="mono" w="{{ 52 }}" h="{{ 72 }}" radius="{{ 8 }}" hint-size="52px,72px"></dc-import>
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Помни</div>
+          <div style="font-size: 14px; line-height: 20px"><b style="font-weight: 700">1 ч 53 мин</b> · до 22:13</div>
+          <div style="font-size: 13px; line-height: 18px; color: #A3A7AF">2000 · Детектив, триллер · ★ 4,1</div>
+        </div>
+        <button aria-label="Сохранить «Помни» на потом" aria-pressed="false" style="width: 48px; height: 48px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ECEDEF" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        </button>
+      </div>
+      <div role="listitem" style="display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 16px; border-bottom: 1px solid #2A2C33">
+        <dc-import name="Cover" title="Окно во двор" year="1954" genre="mystery" seed="904" variant="mono" w="{{ 52 }}" h="{{ 72 }}" radius="{{ 8 }}" hint-size="52px,72px"></dc-import>
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Окно во двор</div>
+          <div style="font-size: 14px; line-height: 20px"><b style="font-weight: 700">1 ч 52 мин</b> · до 22:12</div>
+          <div style="font-size: 13px; line-height: 18px; color: #A3A7AF">1954 · Детектив, триллер · ★ 4,2</div>
+        </div>
+        <button aria-label="Сохранить «Окно во двор» на потом" aria-pressed="false" style="width: 48px; height: 48px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ECEDEF" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        </button>
+      </div>
+      <div role="listitem" style="display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 16px; border-bottom: 1px solid #2A2C33">
+        <dc-import name="Cover" title="Фарго" year="1996" genre="crime" seed="608" variant="mono" w="{{ 52 }}" h="{{ 72 }}" radius="{{ 8 }}" hint-size="52px,72px"></dc-import>
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Фарго</div>
+          <div style="font-size: 14px; line-height: 20px"><b style="font-weight: 700">1 ч 38 мин</b> · до 21:58</div>
+          <div style="font-size: 13px; line-height: 18px; color: #A3A7AF">1996 · Криминал · ★ 4,1</div>
+        </div>
+        <button aria-label="Убрать «Фарго» из сохранённых" aria-pressed="true" style="width: 48px; height: 48px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#D9F68B" stroke="#D9F68B" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        </button>
+      </div>
+      <div role="listitem" style="display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 16px; border-bottom: 1px solid #2A2C33">
+        <dc-import name="Cover" title="Лесная братва" year="2006" genre="animation" seed="45431" variant="mono" w="{{ 52 }}" h="{{ 72 }}" radius="{{ 8 }}" hint-size="52px,72px"></dc-import>
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Лесная братва</div>
+          <div style="font-size: 14px; line-height: 20px"><b style="font-weight: 700">1 ч 23 мин</b> · до 21:43</div>
+          <div style="font-size: 13px; line-height: 18px; color: #A3A7AF">2006 · Анимация · ★ 3,3</div>
+        </div>
+        <button aria-label="Сохранить «Лесная братва» на потом" aria-pressed="false" style="width: 48px; height: 48px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ECEDEF" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        </button>
+      </div>
+      <div role="listitem" style="display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 16px; border-bottom: 1px solid #2A2C33">
+        <dc-import name="Cover" title="Две крепости" year="2002" genre="fantasy" seed="5952" variant="mono" w="{{ 52 }}" h="{{ 72 }}" radius="{{ 8 }}" hint-size="52px,72px"></dc-import>
+        <div style="flex: 1 1 0; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; font-weight: 500">Властелин колец: Две крепости</div>
+          <div style="font-size: 14px; line-height: 20px">Длительность неизвестна</div>
+          <div style="font-size: 13px; line-height: 18px; color: #A3A7AF">2002 · Фэнтези · ★ 4,1</div>
+        </div>
+        <button aria-label="Сохранить «Две крепости» на потом" aria-pressed="false" style="width: 48px; height: 48px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ECEDEF" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        </button>
+      </div>
+    </div>
+    <button style="margin: 8px 16px 0; height: 48px; border-radius: 12px; border: 1px solid #70747D; background: transparent; font-size: 14px; font-weight: 500; text-align: left; padding: 0 16px">Ещё 4 фильма длиннее 2 часов — показать</button>
+  </div>
+  <nav style="flex: 0 0 auto; height: 80px; display: flex; background: #1D1E23">
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700">
+      <div style="width: 64px; height: 32px; border-radius: 16px; background: #2B311F; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="#D9F68B"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div>Для вас</div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: #A3A7AF">
+      <div style="width: 64px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3A7AF" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></div>Поиск</div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: #A3A7AF">
+      <div style="width: 64px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3A7AF" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg></div>Коллекция</div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: #A3A7AF">
+      <div style="width: 64px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3A7AF" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div>Профиль</div>
+  </nav>
+</div>
+</x-dc>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>А · Афиша — система</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 560px; min-height: 1000px; box-sizing: border-box; padding: 28px; background: #121114; color: #F4F1EA; font-family: Onest, system-ui, sans-serif; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-family: Literata, Georgia, serif; font-size: 20px">Обложки рисуются из данных фильма</h2>
+    <div style="font-size: 13px; line-height: 18px; color: #B8B3C0">Главный жанр выбирается по приоритету, а не по номеру фильма. Мотив задаёт жанр, оттенок и раскладка зависят от номера фильма, поэтому один фильм везде выглядит одинаково. Рисуется на Canvas: 0 КБ в APK, работает без сети.</div>
+    <div style="font-size: 12px; font-weight: 600; color: #B8B3C0; margin-top: 4px">«Мир анимации» — сейчас пять одинаковых лис</div>
+    <div style="display: flex; gap: 8px">
+      <dc-import name="Cover" title="Лесная братва" year="2006" genre="animation" seed="45431" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Унесённые призраками" year="2001" genre="animation" seed="5618" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Человек-паук: Паутина вселенных" year="2023" genre="animation" seed="286897" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Человек-паук: Через вселенные" year="2018" genre="animation" seed="195159" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Принцесса Мононокэ" year="1997" genre="animation" seed="3000" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+    </div>
+    <div style="font-size: 12px; font-weight: 600; color: #B8B3C0; margin-top: 4px">Жанр больше не путается: «Криминальное чтиво» — криминал, а не комедия</div>
+    <div style="display: flex; gap: 8px">
+      <dc-import name="Cover" title="Криминальное чтиво" year="1994" genre="crime" seed="296" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Окно во двор" year="1954" genre="mystery" seed="904" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Бегущий по лезвию" year="1982" genre="scifi" seed="541" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Властелин колец: Возвращение короля" year="2003" genre="fantasy" seed="7153" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+      <dc-import name="Cover" title="Семь самураев" year="1954" genre="adventure" seed="2019" w="{{ 94 }}" h="{{ 132 }}" radius="{{ 10 }}" hint-size="94px,132px"></dc-import>
+    </div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; font-weight: 600; color: #B8B3C0">Заголовки · Literata 700</div>
+      <div style="font-family: Literata, Georgia, serif; font-weight: 700; font-size: 28px; line-height: 32px">Сегодня вечером</div>
+      <div style="font-size: 12px; color: #B8B3C0">Книжная антиква с кириллицей, OFL</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; font-weight: 600; color: #B8B3C0">Интерфейс · Onest 400 / 600</div>
+      <div style="font-size: 16px; line-height: 22px">1 ч 53 мин · до 22:13</div>
+      <div style="font-size: 16px; line-height: 22px; font-weight: 600">Посмотреть позже</div>
+    </div>
+  </div>
+  <div style="font-size: 13px; line-height: 18px; color: #B8B3C0">Вес в APK (замер, латиница + кириллица): Onest 400 и 600 — 21 + 22 КБ, Literata 700 — 31 КБ; итого 74 КБ в сжатом виде, 131 КБ несжатыми. Это 0,4–0,7 % от 18,7 МБ.</div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 12px; font-weight: 600; color: #B8B3C0">Цвет: лайм только для главного действия и текущей вкладки</div>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; font-size: 11px; line-height: 14px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><div style="height: 40px; border-radius: 8px; background: #121114; border: 1px solid #6E6A78"></div>Фон #121114</div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><div style="height: 40px; border-radius: 8px; background: #1D1B21"></div>Слой #1D1B21</div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><div style="height: 40px; border-radius: 8px; background: #6E6A78"></div>Граница 3,6:1</div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><div style="height: 40px; border-radius: 8px; background: #B8B3C0"></div>Вторичный 9,2:1</div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><div style="height: 40px; border-radius: 8px; background: #D9F68B"></div>Действие 15,7:1</div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><div style="height: 40px; border-radius: 8px; background: #C9BCFF"></div>Пояснение 9,9:1</div>
+    </div>
+  </div>
+  <div style="font-size: 13px; line-height: 19px; display: flex; flex-direction: column; gap: 4px">
+    <div><b>Плотность.</b> Средняя: три варианта на вечер видны сразу, полки ниже. Карточки 136 dp, строки 84 dp.</div>
+    <div><b>Движение.</b> Обложка перелетает из списка в карточку фильма, листы выезжают, звезда оценки откликается. Всё выключается системной настройкой «убрать анимацию».</div>
+    <div><b>Плюсы.</b> Каждый фильм узнаётся. Своё лицо без чужих картинок. Обложку можно читать, а не разглядывать. Шрифт и обложки весят 74 КБ.</div>
+    <div><b>Минусы.</b> Без живописи меньше атмосферы. Генератор обложек — новый код с тестами на контраст по всем 18 жанрам. Своя антиква требует аккуратности при шрифте 2.0.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

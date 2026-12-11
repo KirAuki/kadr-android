@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Обложка из иллюстрации жанра</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="position: relative; overflow: hidden; width: {{w}}px; height: {{h}}px; border-radius: {{radius}}px; background: #0B0D12; font-family: Manrope, system-ui, sans-serif">
+  <img src="{{src}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: {{pos}}; transform: scale({{zoom}}); filter: grayscale(1) contrast(1.15) brightness(0.95)">
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: {{tint}}; mix-blend-mode: color"></div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,13,18,0) 45%, rgba(11,13,18,0.92) 100%)"></div>
+  <sc-if value="{{showTitle}}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; left: {{pad}}px; right: {{pad}}px; bottom: {{pad}}px; display: flex; flex-direction: column; gap: 2px">
+      <div style="font-weight: 800; font-size: {{titleSize}}px; line-height: 1.1; color: #F2F4F8">{{title}}</div>
+      <div style="font-weight: 500; font-size: {{metaSize}}px; color: #C9CED8">{{year}}</div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"src":{"editor":"text","default":"/_blob/150f9975152393b4d0e22e31465ac86f"},"tint":{"editor":"color","default":"#D65A8E"},"pos":{"editor":"text","default":"50% 50%"},"zoom":{"editor":"float","default":1.2},"title":{"editor":"text","default":"Унесённые призраками"},"year":{"editor":"text","default":"2001"},"w":{"editor":"int","default":140},"h":{"editor":"int","default":196},"radius":{"editor":"int","default":16},"showTitle":{"editor":"boolean","default":true},"$preview":{"width":140,"height":196}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props, W = p.w ?? 140;
+    return {
+      src: p.src ?? '/_blob/150f9975152393b4d0e22e31465ac86f', tint: p.tint ?? '#D65A8E', pos: p.pos ?? '50% 50%',
+      zoom: p.zoom ?? 1.2, title: p.title ?? 'Унесённые призраками', year: p.year ?? '2001',
+      w: W, h: p.h ?? 196, radius: p.radius ?? 16, showTitle: p.showTitle ?? true,
+      pad: Math.round(W * 0.08), titleSize: Math.max(12, Math.round(W * 0.1)), metaSize: Math.max(10, Math.round(W * 0.075)),
+    };
+  }
+}
+</script>
+</body>
+</html>

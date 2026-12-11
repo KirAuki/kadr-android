@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -88,7 +89,7 @@ internal fun filterCatalog(index: FilmIndex, query: String, filter: CatalogFilte
 internal fun LazyListScope.catalogItems(
     lib: Library, query: String, onQuery: (String) -> Unit, filter: CatalogFilter, onFilter: (CatalogFilter) -> Unit,
     available: List<String>, results: List<Film>, columns: Int, openFilters: () -> Unit, open: (Int) -> Unit,
-    plotResults: List<Film> = emptyList(),
+    plotResults: List<Film> = emptyList(), browse: (LazyListScope.() -> Unit)? = null,
 ) {
     item { ScreenTitle("Найдите свой фильм") }
     item {
@@ -107,6 +108,8 @@ internal fun LazyListScope.catalogItems(
         }
     }
     item { FilterChips(filter, available, onFilter) }
+    // Shelves to browse while nothing is searched or filtered; the whole catalogue follows under them.
+    if (browse != null && query.isBlank() && filter.count == 0) browse()
     item {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Найдено: " + results.size, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = TextMuted)
@@ -159,6 +162,45 @@ private fun FilterChips(filter: CatalogFilter, available: List<String>, onFilter
             val on = g in filter.genres
             FilterChip(on, { onFilter(filter.copy(genres = if (on) filter.genres - g else filter.genres + g)) },
                 { Text(genreLabel(g)) }, shape = shape)
+        }
+    }
+}
+
+internal const val DISCOVERIES_TAG = "discoveries"
+
+internal class BrowseActions(val open: (Int) -> Unit, val toggle: (Int) -> Unit, val why: (Int) -> Unit,
+                             val shelf: (Shelf) -> Unit, val favorites: () -> Unit)
+
+/**
+ * Shelves of the catalogue (moved from «Для вас» in 0.8, so that screen fits on one page): discoveries for the user's
+ * ratings, films with favourite people, and the editorial genre shelves.
+ */
+internal fun LazyListScope.browseItems(lib: Library, state: Recommendations, actions: BrowseActions) {
+    if (state.discoveries.isNotEmpty()) item(key = "discoveries") {
+        val width = tileWidth()
+        Column(Modifier.testTag(DISCOVERIES_TAG), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+                ShelfHeader("Открытия", null)
+                Text("Малоизвестные фильмы, которые подходят к вашим оценкам", style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted)
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(state.discoveries, key = { it.film.id }) { pick ->
+                    val movie = pick.film
+                    PosterTile(movie, Modifier.width(width), movie.id in lib.saved, lib.ratings[movie.id],
+                        toggle = { actions.toggle(movie.id) }, why = { actions.why(movie.id) }) { actions.open(movie.id) }
+                }
+            }
+        }
+    }
+    if (lib.favorites.isNotEmpty()) item(key = "favorites") {
+        val films = remember(lib.index, lib.favorites, lib.ratings.keys) { lib.index.favoriteFilms(lib.favorites, lib.ratings.keys) }
+        if (films.isNotEmpty()) FilmShelf("С вашими любимыми", films, lib.saved, lib.ratings, actions.open, actions.favorites, "Любимые")
+    }
+    shelves.forEach { shelf ->
+        if (shelf.genre in lib.index.byGenre) item(key = "shelf-" + shelf.genre) {
+            val selection = remember(lib.index, shelf) { lib.index.shelfFilms(shelf) }
+            if (selection.isNotEmpty()) FilmShelf(shelf.title, selection, lib.saved, lib.ratings, actions.open, showAll = { actions.shelf(shelf) })
         }
     }
 }

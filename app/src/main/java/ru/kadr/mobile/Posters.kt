@@ -20,15 +20,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -189,7 +194,7 @@ internal fun ambientColor(bitmap: Bitmap): Int {
         val sum = buckets.getOrPut(bucket) { FloatArray(3) }
         sum[0] += hsl[1]; sum[1] += 1f; sum[2] += hsl[0]
     }
-    val best = buckets.maxByOrNull { (_, sum) -> sum[0] } ?: return 0xFF2E2420.toInt()
+    val best = buckets.maxByOrNull { (_, sum) -> sum[0] } ?: return RaisedColor.toArgb()
     val (_, sum) = best
     val hue = sum[2] / sum[1]
     val saturation = (sum[0] / sum[1]).coerceIn(0.3f, 0.5f)
@@ -221,7 +226,10 @@ fun Poster(film: Film, modifier: Modifier, large: Boolean = false, description: 
         }
         val instant = reducedMotion()
         val alpha by animateFloatAsState(if (image != null) 1f else 0f, tween(if (instant) 0 else 220), label = "poster")
-        if (alpha < 1f) FilmCover(film, Modifier.fillMaxSize(), compact = maxWidth < 90.dp)
+        // Below 100 dp (scaled with the font) a title breaks mid-word: such covers show the monogram instead.
+        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        if (alpha < 1f) FilmCover(film, Modifier.fillMaxSize(), compact = maxWidth < 100.dp * fontScale,
+            narrow = maxWidth < 160.dp * fontScale)
         image?.let { PosterImage(it, alpha) }
     }
 }
@@ -251,15 +259,17 @@ internal fun rememberAmbient(film: Film, fallback: Color = SurfaceColor): Color 
  * hidden from accessibility services, because the title is always printed next to the cover as well.
  */
 @Composable
-internal fun FilmCover(film: Film, modifier: Modifier, compact: Boolean = false) {
+internal fun FilmCover(film: Film, modifier: Modifier, compact: Boolean = false, narrow: Boolean = false) {
     val tone = film.mainGenre()?.tone ?: RaisedColor
     Box(modifier.clearAndSetSemantics {}.background(Brush.verticalGradient(listOf(tone, SurfaceColor)))
         .padding(if (compact) Space.xs else Space.m)) {
         if (compact) Text(monogram(film.title), Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineSmall,
             color = TextMain, maxLines = 1)
         else Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(film.title, style = MaterialTheme.typography.headlineSmall, color = TextMain, maxLines = 4,
-                overflow = TextOverflow.Ellipsis)
+            // Narrow covers take a smaller size and hyphenate, so long Russian words do not split at random letters.
+            val style = MaterialTheme.typography.headlineSmall
+            Text(film.title, style = if (narrow) style.copy(fontSize = 17.sp, lineHeight = 21.sp, hyphens = Hyphens.Auto, localeList = LocaleList("ru")) else style,
+                color = TextMain, maxLines = 4, overflow = TextOverflow.Ellipsis)
             if (film.year > 0) Text(film.year.toString(), style = MaterialTheme.typography.bodySmall, color = TextMuted)
         }
     }

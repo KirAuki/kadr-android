@@ -29,6 +29,8 @@ class AuditScreens {
     private val db get() = CatalogDatabase.open(instrumentation.targetContext)
 
     @Before fun gate() {
+        // Before anything draws: the palette is fixed when Theme.kt is first touched (debug builds only).
+        InstrumentationRegistry.getArguments().getString("kadrPalette")?.let { System.setProperty("kadr.palette", it) }
         assumeTrue("design audit runs only with -Pandroid.testInstrumentationRunnerArguments.kadrAudit", label != null)
         check(instrumentation.targetContext.packageName.endsWith(".qa"))
         shell("mkdir -p $dir")
@@ -159,7 +161,7 @@ class AuditScreens {
             shot("02-first-ratings-no-results")
             type("")
             tap("Продолжить без новых оценок")
-            await("ПОПУЛЯРНОЕ ДЛЯ НАЧАЛА")
+            await("популярное для начала")
             shot("03-home-empty")
             tap("Каталог"); await("Найдите свой фильм")
             shot("04-catalog-empty-profile")
@@ -174,8 +176,8 @@ class AuditScreens {
         profile(intro = true, ratings = mapOf(1 to 5.0))
         launch().use {
             shot("03-home-one-computing", settle = 150)
-            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ"); await("О фильме")
-            shot("03-home-one")
+            await("по вашим оценкам"); await("О фильме")
+            shot("03-home-one", settle = 6000)    // posters load from the network
             why(); shot("13-why-one")
         }
     }
@@ -183,12 +185,17 @@ class AuditScreens {
     @Test fun c_manyRatings() {
         profile(intro = true, ratings = many, saved = listOf(4973, 2324, 1704, 3147))
         launch().use {
-            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ"); await("О фильме")
-            shot("03-home-many")
-            list().performScrollToIndex(3); shot("03-home-many-2")
-            scrollTo("Открытия"); shot("03-home-many-discoveries")
-            list().performScrollToIndex(7); shot("03-home-many-shelves")
-            list().performScrollToIndex(0); scrollTo("Вся подборка")
+            await("по вашим оценкам"); await("О фильме")
+            shot("03-home-many", settle = 6000)
+            // 0.8: the time filter on the home screen; the shelves moved to the catalogue.
+            tap("До 1,5 ч"); await("О фильме"); shot("03-home-many-short", settle = 6000)
+            tap("Любое время"); await("О фильме")
+            tap("Каталог"); await("Найдите свой фильм")
+            scrollTo("Открытия"); shot("04-catalog-discoveries")
+            list().performScrollToIndex(7); shot("04-catalog-shelves")
+            list().performScrollToIndex(0)    // the catalogue keeps its scroll position for the later scenes
+            tap("Для вас"); await("О фильме")
+            scrollTo("Вся подборка")
             ui.onNodeWithText("Вся подборка").performClick()
             await("Вся подборка"); shot("03b-all-picks")
             list().performScrollToIndex(10); shot("03b-all-picks-scrolled")
@@ -209,6 +216,7 @@ class AuditScreens {
             ui.onNodeWithContentDescription("Фильтры", substring = true).performClick()
             await("Год выпуска"); shot("05-filters")
             closeSheet()
+            scrollTo("Найдено")    // under the catalogue's shelves since 0.8
             ui.onNodeWithContentDescription("Порядок", substring = true).performClick()
             shot("04-sort-menu")
             instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
@@ -218,6 +226,7 @@ class AuditScreens {
             tap("Настройки"); await("Режим подбора")
             shot("10-settings")
             scrollTo("Кадр 0"); shot("10-settings-bottom")
+            scrollTo("Скрытые из подборки")
             ui.onNodeWithText("Скрытые из подборки").performClick(); shot("10-hidden-sheet-empty")
         }
     }

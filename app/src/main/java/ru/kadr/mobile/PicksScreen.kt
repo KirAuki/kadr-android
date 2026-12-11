@@ -69,7 +69,13 @@ internal fun AllPicksScreen(modifier: Modifier, lib: Library, state: Recommendat
 @Composable
 private fun PickRow(pick: Pick, reason: String, saved: Boolean, actions: PickActions) {
     val film = pick.film
-    Surface(onClick = { actions.open(film.id) }, color = SurfaceColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
+    SwipeToHide(film.id, { actions.hide(film) }, shape = Radius.l, surface = SurfaceColor) { PickCard(pick, reason, saved, actions) }
+}
+
+@Composable
+private fun PickCard(pick: Pick, reason: String, saved: Boolean, actions: PickActions) {
+    val film = pick.film
+    Surface(onClick = { actions.open(film.id) }, color = SurfaceColor, contentColor = TextMain, shape = Radius.l) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Poster(film, Modifier.size(72.dp, 96.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -78,10 +84,7 @@ private fun PickRow(pick: Pick, reason: String, saved: Boolean, actions: PickAct
                 Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 ReasonLine(reason) { actions.why(film.id) }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BookmarkButton(saved, film.title, { actions.toggle(film.id) })
-                IconButton({ actions.hide(film) }) { Icon(Icons.Default.Close, "Не интересно: «${film.title}»", tint = TextMuted) }
-            }
+            BookmarkButton(saved, film.title, { actions.toggle(film.id) }, style = IconStyle.Filled)
         }
     }
 }

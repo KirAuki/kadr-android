@@ -27,8 +27,8 @@ class DiscoveryDeviceTest {
         }
     }
 
-    private fun await(text: String, timeout: Long = 20000) =
-        ui.waitUntil(timeout) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun await(text: String, timeout: Long = 20000, substring: Boolean = false) =
+        ui.waitUntil(timeout) { ui.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = ui.onNodeWithText(text).performClick()
     private fun inSheet(text: String) = ui.onNode(hasText(text) and hasAnyAncestor(hasTestTag(SHEET_TAG)))
 
@@ -40,7 +40,7 @@ class DiscoveryDeviceTest {
             await("Найдите свой фильм")
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            await("Ваш вечер.")
+            await("Сегодня вечером")
             ui.onNodeWithText("Подобрать фильмы").assertDoesNotExist()
         }
     }
@@ -48,14 +48,14 @@ class DiscoveryDeviceTest {
     @Test fun firstRunRatingExplanationAndFilters() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            await("Ваш вечер.")
-            await("ПОПУЛЯРНОЕ ДЛЯ НАЧАЛА")
+            await("Сегодня вечером")
+            await("популярное для начала", substring = true)
             tap("Оценить фильмы")
             await("Что вы уже смотрели?")
             ui.onNodeWithContentDescription("«История игрушек»: оценка 5 из 5").performClick()
             await("Оценено: 1")
             tap("Готово, показать подборку")
-            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ")
+            await("по вашим оценкам", substring = true)
             await("История игрушек 2", 30000)
             ui.onAllNodesWithText("Почему?").onFirst().performClick()
             inSheet("Связь с любимыми фильмами").assertExists()
@@ -93,7 +93,7 @@ class DiscoveryDeviceTest {
             ui.onNodeWithContentDescription("Фильтры, активных: 2").assertExists()
             scenario.close()
             ActivityScenario.launch(MainActivity::class.java).use {
-                await("Ваш вечер.")
+                await("Сегодня вечером")
                 tap("Коллекция")
                 await("История игрушек")
             }
@@ -103,8 +103,9 @@ class DiscoveryDeviceTest {
     @Test fun discoveriesShelfShowsLesserKnownFilmsWithAnExplanation() {
         db.catalog().put(Personal(IMPORT_OFFSET + 1, rating = 5.0, ratedAt = 1))
         ActivityScenario.launch(MainActivity::class.java).use {
-            await("ПОДБОРКА ПО ВАШИМ ОЦЕНКАМ")
-            // The first scrollable node is the screen's column; the shelves inside it are rows.
+            await("по вашим оценкам", substring = true)
+            // Since 0.8 the shelves are in the catalogue. Its first scrollable node is the screen's column.
+            tap("Каталог")
             ui.waitUntil(30000) {
                 runCatching { ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Открытия")) }.isSuccess
             }
@@ -114,9 +115,27 @@ class DiscoveryDeviceTest {
         }
     }
 
+    @Test fun swipeHidesTheFilmAndCanBeUndone() {
+        db.catalog().put(Personal(IMPORT_OFFSET + 1, rating = 5.0, ratedAt = 1))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("О фильме", 30000)
+            fun actionsOf(node: androidx.compose.ui.semantics.SemanticsNode) =
+                node.config.getOrElse(SemanticsActions.CustomActions) { emptyList() }
+            val hideable = SemanticsMatcher("has «Не интересно»") { node -> actionsOf(node).any { it.label == "Не интересно" } }
+            // The first is the main film: swipe it away from right to left.
+            ui.onAllNodes(hideable).onFirst().performTouchInput { swipeLeft() }
+            await("скрыт из подборки", substring = true)
+            tap("Отменить")
+            // The same action without a gesture, as TalkBack offers it.
+            val card = ui.onAllNodes(hideable).onFirst().fetchSemanticsNode()
+            ui.runOnUiThread { actionsOf(card).first { it.label == "Не интересно" }.action() }
+            await("скрыт из подборки", substring = true)
+        }
+    }
+
     @Test fun searchFindsFilmsByTheirPlot() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            await("Ваш вечер.", 30000)
+            await("Сегодня вечером", 30000)
             tap("Каталог")
             ui.onNodeWithText("Название, имя или сюжет").performTextInput("путешествие во времени")
             await("В описании сюжета")
@@ -128,7 +147,7 @@ class DiscoveryDeviceTest {
         db.catalog().put(Personal(IMPORT_OFFSET + 1, saved = true, savedAt = 1))
         db.catalog().put(Personal(IMPORT_OFFSET + 2, saved = true, savedAt = 2))
         ActivityScenario.launch(MainActivity::class.java).use {
-            await("Ваш вечер.")
+            await("Сегодня вечером")
             tap("Коллекция")
             await("Посмотреть · 2")
             ui.onNodeWithContentDescription("Убрать «История игрушек» из списка").performClick()
@@ -141,11 +160,12 @@ class DiscoveryDeviceTest {
 
     @Test fun defaultCatalogAndBenchmark() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            await("Ваш вечер.")
+            await("Сегодня вечером")
             tap("Каталог")
             await("Найдите свой фильм")
             val size = InstrumentationRegistry.getInstrumentation().context.assets.open(CATALOG_ASSET).use(::readCatalog).movies.size
-            ui.onNodeWithText("Найдено: $size").assertExists()
+            // Since 0.8 the count sits under the catalogue's shelves.
+            ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Найдено: $size"))
             tap("Настройки")
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Стенд исследования"))
             tap("Стенд исследования")
@@ -162,7 +182,7 @@ class DiscoveryDeviceTest {
 
     @Test fun searchRelatedFilmBackAndGenreBrowse() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            await("Ваш вечер.", 30000)
+            await("Сегодня вечером", 30000)
             tap("Каталог")
             ui.onNodeWithText("Название, имя или сюжет").performTextInput("Toy Story")
             tap("История игрушек")
@@ -195,7 +215,8 @@ class DiscoveryDeviceTest {
             db.catalog().put(Personal(3, true, 5.0))
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            await("Побег из Шоушенка", 45000)
+            // The selection appears once the main catalogue has been imported (0.8 home shows three films, not shelves).
+            await("О фильме", 45000)
             tap("Коллекция")
             tap("Глубина")
             ui.onNodeWithText("★ Ваша оценка: 5").assertExists()

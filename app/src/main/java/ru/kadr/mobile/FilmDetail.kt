@@ -45,7 +45,7 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Transparent, 1f to Ground)))
             Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                SquareButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", back, container = Color(0xE51A1920))
+                SquareButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", back, container = Scrim)
                 BookmarkButton(saved, film.title, toggle)
             }
         }

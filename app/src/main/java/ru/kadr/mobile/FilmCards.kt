@@ -13,11 +13,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,12 +32,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -141,6 +150,37 @@ private fun HeroActions(film: Film, saved: Boolean, open: () -> Unit, toggleSave
     }
 }
 
+// --- Swipe to hide ------------------------------------------------------------------------------------------------
+
+/** Under a card being swiped away: a tint of the danger colour, which stays ≥ 6:1 on it. */
+private val HideTint get() = lerp(Ground, Danger, 0.16f)
+
+/**
+ * Swipe right to left to hide a film from the selection. As the card moves, a bin and «Скрыть» show under it; let go
+ * past 40 % of the width and the film is hidden ([hide] offers «Отменить»), short of that it springs back. A swipe
+ * cannot be found or performed by a screen reader, so the same action is on the card as the accessibility action
+ * «Не интересно». [surface] fills the card while it moves, so the bin never shows through a transparent row.
+ */
+@Composable
+internal fun SwipeToHide(filmId: Int, hide: () -> Unit, modifier: Modifier = Modifier, shape: Shape = Radius.m,
+                         surface: Color = Ground, content: @Composable () -> Unit) = key(filmId) {
+    val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.4f })
+    LaunchedEffect(state.currentValue) { if (state.currentValue == SwipeToDismissBoxValue.EndToStart) hide() }
+    SwipeToDismissBox(state, backgroundContent = {
+        val moving = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+        Row(Modifier.fillMaxSize().clip(shape).background(if (moving) HideTint else Color.Transparent).padding(horizontal = Space.xl),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+            if (moving) {
+                Icon(Icons.Default.Delete, null, Modifier.size(22.dp), tint = Danger)
+                Text("Скрыть", color = Danger, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }, modifier.semantics { customActions = listOf(CustomAccessibilityAction("Не интересно") { hide(); true }) },
+        enableDismissFromStartToEnd = false) {
+        Box(Modifier.clip(shape).background(surface)) { content() }
+    }
+}
+
 // --- Medium: a list row -------------------------------------------------------------------------------------------
 
 /**
@@ -243,7 +283,7 @@ internal fun Placeholder(description: String, modifier: Modifier = Modifier, con
 private fun Bone(modifier: Modifier, shape: Shape = Radius.s) = Box(modifier.clip(shape).background(BoneColor))
 
 /** Placeholder shapes: a step lighter than RaisedColor, so they stay visible on a surface card at the pulse's low point. */
-private val BoneColor = Color(0xFF3B2F2A)
+private val BoneColor get() = lerp(RaisedColor, TextMain, 0.07f)
 
 @Composable
 internal fun FilmHeroBones() {

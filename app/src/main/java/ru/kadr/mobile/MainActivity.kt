@@ -82,7 +82,7 @@ private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 3.dp)
             .background(SurfaceColor, RoundedCornerShape(21.dp))
-            .border(1.dp, Color(0x0BFFFFFF), RoundedCornerShape(21.dp))
+            .border(1.dp, DividerColor, RoundedCornerShape(21.dp))
             .selectableGroup().padding(5.dp)
     ) {
         val cellWidth = (maxWidth - 9.dp) / 4
@@ -91,10 +91,10 @@ private fun SectionBar(current: Section, onSelect: (Section) -> Unit) {
         FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Section.entries.forEach { item ->
                 val selected = item == current
-                val color = if (selected) Accent else Color(0xFF9996A7)
+                val color = if (selected) Accent else TextMuted
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                        .background(if (selected) Color(0x13D9F68B) else Color.Transparent)
+                        .background(if (selected) AccentTint else Color.Transparent)
                         .selectable(selected, role = Role.Tab, onClick = { onSelect(item) })
                         .heightIn(min = 56.dp).padding(vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -132,6 +132,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
     var storageInfo by rememberSaveable { mutableStateOf(false) }
     var collectionTab by rememberSaveable { mutableStateOf(CollectionTab.Saved) }
     var allPicks by rememberSaveable { mutableStateOf(false) }
+    var timeLimit by rememberSaveable { mutableIntStateOf(0) }
     var personFor by rememberSaveable { mutableStateOf("") }
     var hiddenList by rememberSaveable { mutableStateOf(false) }
     val detailState = rememberSaveableStateHolder()
@@ -244,17 +245,20 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                 val plotResults = remember(lib.index, plotIds, filter, lib.ratings.keys, results) {
                     filterPlotMatches(lib.index, plotIds, filter, lib.ratings.keys, results)
                 }
+                val now = currentMinute()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (section) {
-                        Section.Home -> homeItems(lib, recommendations, HomeActions(
+                        Section.Home -> homeItems(lib, recommendations, timeLimit, now, HomeActions(
                             open = ::openFilm, toggle = model::toggle, why = { explanation = it },
                             rateFirst = { onboarding = true }, showRatings = { showCollection(CollectionTab.Rated) },
                             catalog = { section = Section.Catalog }, retry = model::refreshRecommendations,
-                            shelf = { openGenre(it.genre, it.years) }, allPicks = { allPicks = true }, hide = ::hide,
-                            favorites = { showCollection(CollectionTab.People) }))
+                            allPicks = { allPicks = true }, hide = ::hide, more = model::showMore, setLimit = { timeLimit = it }))
                         Section.Catalog -> catalogItems(lib, query, { query = it }, filter, { filter = it }, available, results,
-                            columns, { filtering = true }, ::openFilm, plotResults)
+                            columns, { filtering = true }, ::openFilm, plotResults) {
+                            browseItems(lib, recommendations, BrowseActions(::openFilm, model::toggle, { explanation = it },
+                                { openGenre(it.genre, it.years) }, { showCollection(CollectionTab.People) }))
+                        }
                         Section.Collection -> collectionItems(lib, collectionTab, { collectionTab = it }, ::openFilm, ::unsave,
                             { ratingFor = it }, { section = Section.Catalog }, { onboarding = true },
                             { personFor = it }, { model.toggleFavorite(Credit(it.id, it.name, ru.kadr.mobile.Role.Actor)) })

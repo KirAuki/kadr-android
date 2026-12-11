@@ -100,32 +100,6 @@ internal fun ShelfHeader(title: String, showAll: (() -> Unit)?, action: String =
     }
 }
 
-/** Large first pick of screen 03: artwork, title, genres, one short reason and «О фильме». */
-@Composable
-internal fun FeaturedFilm(pick: Pick, reason: String, saved: Boolean, why: () -> Unit, toggle: () -> Unit, open: () -> Unit,
-                          hide: (() -> Unit)? = null) {
-    val film = pick.film
-    Surface(shape = RoundedCornerShape(22.dp), color = SurfaceColor, contentColor = TextMain) {
-        Column {
-            Box {
-                Poster(film, Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(1.6f)
-                    .clickable(onClickLabel = "О фильме", onClick = open), large = true, description = film.title)
-                BookmarkButton(saved, film.title, toggle, Modifier.align(Alignment.TopEnd).padding(10.dp))
-            }
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(film.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(film.metadata(), style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                ReasonLine(reason, why)
-                PrimaryButton("О фильме", open, Modifier.fillMaxWidth(),
-                    trailing = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp)) })
-                if (hide != null) TextButton(hide, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("Не интересно", color = TextMuted)
-                }
-            }
-        }
-    }
-}
-
 /** «✧ reason · Почему?» row; the whole row opens the explanation sheet. */
 @Composable
 internal fun ReasonLine(reason: String, why: () -> Unit) {
@@ -134,7 +108,8 @@ internal fun ReasonLine(reason: String, why: () -> Unit) {
         .heightIn(min = 48.dp).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Sand)
-        Text(reason, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // No line limit: a reason cut at a large font says nothing; reasons are one line at the normal size.
+        Text(reason, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text("Почему?", color = Accent, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -150,19 +125,5 @@ internal fun shortReason(pick: Pick, titleOf: (Int) -> String? = { null }): Stri
         pick.genre != null -> "Вам нравится жанр «${genreLabel(pick.genre).lowercase()}»"
         pick.personal -> "Подобран по вашим оценкам"
         else -> "Нравится многим зрителям"
-    }
-}
-
-/** Placeholder of the first calculation: shapes of the hero card and a row of tiles. */
-@Composable
-internal fun RecommendationSkeleton() {
-    val block = Modifier.clip(RoundedCornerShape(16.dp)).background(SurfaceColor)
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Подборка рассчитывается" },
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(block.fillMaxWidth().aspectRatio(1.1f))
-        Box(block.fillMaxWidth(0.6f).height(22.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(3) { Box(block.width(tileWidth()).aspectRatio(0.82f)) }
-        }
     }
 }

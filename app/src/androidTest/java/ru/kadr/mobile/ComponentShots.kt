@@ -41,6 +41,8 @@ class ComponentShots {
     private var animatorScale = "1"
 
     @Before fun gate() {
+        // Before anything draws: the palette is fixed when Theme.kt is first touched (debug builds only).
+        InstrumentationRegistry.getArguments().getString("kadrPalette")?.let { System.setProperty("kadr.palette", it) }
         assumeTrue("component shots run only with -Pandroid.testInstrumentationRunnerArguments.kadrAudit", label != null)
         check(instrumentation.targetContext.packageName.endsWith(".qa"))
         shell("mkdir -p $dir")

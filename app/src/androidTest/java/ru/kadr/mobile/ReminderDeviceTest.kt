@@ -28,7 +28,7 @@ class ReminderDeviceTest {
         dao.put(Personal(id, saved = true))
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                ui.waitUntil(30000) { ui.onAllNodesWithText("Ваш вечер.").fetchSemanticsNodes().isNotEmpty() }
+                ui.waitUntil(30000) { ui.onAllNodesWithText("Сегодня вечером").fetchSemanticsNodes().isNotEmpty() }
                 ui.onNodeWithText("Каталог").performClick()
                 ui.onNodeWithText("Название, имя или сюжет").performTextInput("Toy Story")
                 ui.onNodeWithText("История игрушек").performClick()

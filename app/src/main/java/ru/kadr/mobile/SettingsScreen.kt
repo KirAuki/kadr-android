@@ -69,6 +69,8 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
     }
     item {
         Text("Кадр ${BuildConfig.VERSION_NAME} · MovieLens 32M (GroupLens) · Wikidata (CC0) · Википедия (CC BY-SA 4.0) · " +
+            "постеры: TMDB (приложение использует TMDB API, но не одобрено и не сертифицировано TMDB) · " +
+            "шрифты Onest и Literata (SIL OFL 1.1) · " +
             "машинный перевод сюжетов: OPUS-MT tc-big en-zle, Helsinki-NLP (CC BY 4.0)",
             style = MaterialTheme.typography.bodySmall, color = TextMuted)
     }

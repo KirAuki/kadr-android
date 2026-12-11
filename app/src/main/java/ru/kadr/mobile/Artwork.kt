@@ -29,13 +29,6 @@ import androidx.compose.ui.unit.dp
 
 private val OverlayColor = Color(0xE51A1920)
 
-@Composable
-fun Poster(film: Film, modifier: Modifier, large: Boolean = false, description: String? = null) {
-    val resource = remember(film) { posterResource(film) }
-    Image(painterResource(resource), description, modifier.clip(RoundedCornerShape(if (large) 18.dp else 12.dp)),
-        contentScale = ContentScale.Crop)
-}
-
 /** Bookmark toggle drawn over artwork: the same control on the hero card, tiles and the film page. */
 @Composable
 internal fun BookmarkButton(saved: Boolean, title: String, toggle: () -> Unit, modifier: Modifier = Modifier) {

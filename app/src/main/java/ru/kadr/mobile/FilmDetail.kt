@@ -41,8 +41,7 @@ internal fun FilmDetail(modifier: Modifier, film: Film, saved: Boolean, rating: 
     val type = MaterialTheme.typography
     Column(modifier.verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().heightIn(max = 350.dp).aspectRatio(1.3f)) {
-            Poster(film, Modifier.fillMaxSize(), large = true, description =
-                if (film.cover == 0) "Жанровая иллюстрация" else "Иллюстрация к фильму «${film.title}»")
+            Poster(film, Modifier.fillMaxSize(), large = true, description = "Постер фильма «${film.title}»")
             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Transparent, 1f to Ground)))
             Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {

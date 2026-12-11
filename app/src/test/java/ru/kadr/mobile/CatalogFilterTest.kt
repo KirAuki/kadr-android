@@ -5,10 +5,10 @@ import org.junit.Test
 
 class CatalogFilterTest {
     private val index = FilmIndex(listOf(
-        Film(1, "Альфа", 1990, "Drama", 0, ""),
-        Film(2, "Бета", 1995, "Comedy · Drama", 0, ""),
-        Film(3, "Гамма", 1999, "Thriller", 0, ""),
-        Film(4, "Ёлка", 2005, "Comedy", 0, ""),
+        Film(1, "Альфа", 1990, "Drama", ""),
+        Film(2, "Бета", 1995, "Comedy · Drama", ""),
+        Film(3, "Гамма", 1999, "Thriller", ""),
+        Film(4, "Ёлка", 2005, "Comedy", ""),
     ), emptyMap(), (1..4).associateWith { 0.5 })
 
     private fun ids(filter: CatalogFilter, query: String = "", rated: Set<Int> = emptySet()) =
@@ -25,9 +25,9 @@ class CatalogFilterTest {
     @Test fun sortOrdersAndPeopleSearch() {
         val director = Credit("Q7", "Ёжиков Пётр", Role.Director)
         val films = listOf(
-            Film(1, "Бета", 1990, "Drama", 0, "", facts = FilmFacts(votes = listOf(0, 0, 0, 0, 5))),
-            Film(2, "Альфа", 2005, "Drama", 0, "", facts = FilmFacts(votes = listOf(0, 0, 0, 0, 50), people = listOf(director))),
-            Film(3, "Гамма", 0, "Drama", 0, ""))
+            Film(1, "Бета", 1990, "Drama", "", facts = FilmFacts(votes = listOf(0, 0, 0, 0, 5))),
+            Film(2, "Альфа", 2005, "Drama", "", facts = FilmFacts(votes = listOf(0, 0, 0, 0, 50), people = listOf(director))),
+            Film(3, "Гамма", 0, "Drama", ""))
         val index = FilmIndex(films, emptyMap(), mapOf(1 to 0.9, 2 to 0.4, 3 to 0.6))
         fun order(sort: Sort) = filterCatalog(index, "", CatalogFilter(sort = sort), emptySet()).map { it.id }
         assertEquals(listOf(2, 1, 3), order(Sort.Popular))

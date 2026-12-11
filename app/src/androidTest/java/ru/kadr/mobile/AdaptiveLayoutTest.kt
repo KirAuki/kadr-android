@@ -24,7 +24,7 @@ class AdaptiveLayoutTest {
 
     @Test fun longMovieLensTitleWrapsAndRatingIsReachableAtDoubleFontSize() {
         val film = Film(IMPORT_OFFSET + 3636, "Those Who Love Me Can Take the Train (Ceux qui m'aiment prendront le train)",
-            1998, "Drama", 0, "")
+            1998, "Drama", "")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 check(activity.packageName.endsWith(".qa"))

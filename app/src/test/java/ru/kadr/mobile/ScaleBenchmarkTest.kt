@@ -34,7 +34,7 @@ class ScaleBenchmarkTest {
         for (i in 0 until movies.length()) {
             val r = movies.getJSONArray(i)
             val id = IMPORT_OFFSET + r.getInt(0)
-            films += Film(id, r.getString(1), r.getInt(2), r.getString(3), 0, "")
+            films += Film(id, r.getString(1), r.getInt(2), r.getString(3), "")
             popularity[id] = r.getDouble(4)
         }
         val rows = data.getJSONArray("neighbors")

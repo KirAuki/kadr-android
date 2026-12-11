@@ -14,7 +14,7 @@ internal fun catalogFilms(rows: List<MovieRecord>, version: String, content: Fil
         val info = known?.facts?.get(rawId)
         val note = if (known != null) editorial[rawId] else null
         val title = info?.title.orEmpty().ifBlank { note?.title ?: displayCatalogTitle(row.title) }
-        Film(row.id, title, row.year, row.genre, note?.cover ?: 0, note?.summary.orEmpty(), row.title,
+        Film(row.id, title, row.year, row.genre, note?.summary.orEmpty(), row.title,
             FilmFacts(info?.countries.orEmpty(), info?.minutes, known?.votes?.get(rawId).orEmpty(), info?.people.orEmpty(),
                 info?.topics.orEmpty()))
     }

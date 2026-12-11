@@ -1,26 +1,31 @@
 package ru.kadr.mobile
 
-import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.Color
 
-private enum class GenreArt(val key: String, val label: String, @DrawableRes val image: Int) {
-    Action("Action", "Боевик", R.drawable.art_action),
-    Adventure("Adventure", "Приключения", R.drawable.art_adventure),
-    Animation("Animation", "Анимация", R.drawable.art_animation),
-    Children("Children's", "Детский", R.drawable.art_children),
-    Comedy("Comedy", "Комедия", R.drawable.art_comedy),
-    Crime("Crime", "Криминал", R.drawable.art_crime),
-    Documentary("Documentary", "Документальный", R.drawable.art_documentary),
-    Drama("Drama", "Драма", R.drawable.art_drama),
-    Fantasy("Fantasy", "Фэнтези", R.drawable.art_fantasy),
-    Noir("Film-Noir", "Нуар", R.drawable.art_noir),
-    Horror("Horror", "Ужасы", R.drawable.art_horror),
-    Musical("Musical", "Мюзикл", R.drawable.art_musical),
-    Mystery("Mystery", "Детектив", R.drawable.art_mystery),
-    Romance("Romance", "Мелодрама", R.drawable.art_romance),
-    ScienceFiction("Sci-Fi", "Фантастика", R.drawable.art_scifi),
-    Thriller("Thriller", "Триллер", R.drawable.art_thriller),
-    War("War", "Военный", R.drawable.art_war),
-    Western("Western", "Вестерн", R.drawable.art_western);
+/**
+ * MovieLens genres with their Russian label and the tone of a typographic cover. Declaration order is the priority of
+ * the main genre: the most specific kind of film wins, so «Pulp Fiction» (Comedy · Crime · Drama · Thriller) is crime,
+ * not comedy. Every tone is dark enough for TextMain at ≥ 7:1 (GenreArtTest).
+ */
+internal enum class Genre(val key: String, val label: String, val tone: Color) {
+    Animation("Animation", "Анимация", Color(0xFF6A2F55)),
+    Documentary("Documentary", "Документальный", Color(0xFF3D4A3A)),
+    Horror("Horror", "Ужасы", Color(0xFF4D1F24)),
+    ScienceFiction("Sci-Fi", "Фантастика", Color(0xFF23485A)),
+    Fantasy("Fantasy", "Фэнтези", Color(0xFF344F3A)),
+    Western("Western", "Вестерн", Color(0xFF6A4426)),
+    War("War", "Военный", Color(0xFF49452F)),
+    Musical("Musical", "Мюзикл", Color(0xFF5C2F4F)),
+    Noir("Film-Noir", "Нуар", Color(0xFF3A3636)),
+    Crime("Crime", "Криминал", Color(0xFF4A2A2A)),
+    Mystery("Mystery", "Детектив", Color(0xFF2E3D57)),
+    Thriller("Thriller", "Триллер", Color(0xFF3F2C4F)),
+    Romance("Romance", "Мелодрама", Color(0xFF6A3442)),
+    Comedy("Comedy", "Комедия", Color(0xFF57501C)),
+    Adventure("Adventure", "Приключения", Color(0xFF5E4A22)),
+    Action("Action", "Боевик", Color(0xFF6B2E25)),
+    Children("Children's", "Детский", Color(0xFF2A5045)),
+    Drama("Drama", "Драма", Color(0xFF553A33));
 
     companion object {
         /** ML-32M renamed «Children's» to «Children». */
@@ -28,24 +33,13 @@ private enum class GenreArt(val key: String, val label: String, @DrawableRes val
     }
 }
 
-internal fun genreLabel(key: String) = GenreArt.byKey[key]?.label ?: if (key == "IMAX") "IMAX" else key
+internal fun genreLabel(key: String) = Genre.byKey[key]?.label ?: if (key == "IMAX") "IMAX" else key
 
-@DrawableRes
-internal fun posterResource(film: Film): Int {
-    if (film.cover != 0) return film.cover
-    return film.artGenre()?.image ?: R.drawable.art_documentary
-}
-
-private fun Film.artGenre(): GenreArt? {
-    val available = genre.split(" · ").mapNotNull(GenreArt.byKey::get)
-    if (available.isEmpty()) return null
-    if (GenreArt.Animation in available) return GenreArt.Animation
-    // Keep the art consistent between the list, collection and detail for a multi-genre film.
-    return available[Math.floorMod(id, available.size)]
-}
+/** The film's main genre by [Genre] priority, the same on every screen; null when it has no known genre. */
+internal fun Film.mainGenre(): Genre? = genre.split(" · ").mapNotNull(Genre.byKey::get).minOrNull()
 
 internal fun Film.metadata(compact: Boolean = false): String {
-    val labels = if (compact) listOf(artGenre()?.label ?: genreLabel(genre.substringBefore(" · ")))
+    val labels = if (compact) listOf(mainGenre()?.label ?: genreLabel(genre.substringBefore(" · ")))
                  else genre.split(" · ").map(::genreLabel)
     return (listOfNotNull(year.takeIf { it > 0 }?.toString()) + labels).filter { it.isNotBlank() }.joinToString(" · ")
 }

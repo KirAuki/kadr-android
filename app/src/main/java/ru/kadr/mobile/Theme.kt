@@ -175,24 +175,6 @@ internal fun Brand(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-internal fun SquareButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                          tint: Color = TextMain, container: Color = SurfaceColor) {
-    FilledIconButton(onClick, modifier.size(48.dp), shape = RoundedCornerShape(14.dp),
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = tint)) {
-        Icon(painterResource(icon), description, Modifier.size(22.dp))
-    }
-}
-
-@Composable
-internal fun SquareButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                          tint: Color = TextMain, container: Color = SurfaceColor) {
-    FilledIconButton(onClick, modifier.size(48.dp), shape = RoundedCornerShape(14.dp),
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = tint)) {
-        Icon(icon, description, Modifier.size(22.dp))
-    }
-}
-
 /** iOS back button of secondary pages: a chevron and the previous page's name, in the accent, «‹ Для вас». */
 @Composable
 internal fun BackHeader(caption: String, back: () -> Unit) {
@@ -240,11 +222,16 @@ internal fun Pill(text: String, color: Color = TextMain, modifier: Modifier = Mo
 internal fun SheetHeader(title: String, close: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-        // iOS close: a small grey circle with a cross, inside a full 48 dp target.
-        IconButton(close, Modifier.size(TouchTarget).offset(x = Space.s)) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(FillColor), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, "Закрыть", Modifier.size(18.dp), tint = TextMuted)
-            }
+        SheetClose(close)
+    }
+}
+
+/** iOS close of a sheet: a small grey circle with a cross, inside a full 48 dp target, shifted out to the sheet's edge. */
+@Composable
+internal fun SheetClose(close: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(close, modifier.size(TouchTarget).offset(x = Space.s)) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(FillColor), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Close, "Закрыть", Modifier.size(18.dp), tint = TextMuted)
         }
     }
 }
@@ -325,7 +312,7 @@ internal fun StarPicker(score: Double, onPick: (Double) -> Unit, modifier: Modif
 
 /** What a rating means for the selection: below 3 lowers similar films, 3 is neutral, above 3 raises them. */
 internal fun ratingLabel(score: Double): String = when {
-    score == 0.0 -> "Выберите оценку"
+    score == 0.0 -> "Коснитесь звезды"
     else -> formatStars(score) + " — " + when {
         score <= 1.0 -> "не понравилось"
         score <= 2.0 -> "скорее не понравилось"

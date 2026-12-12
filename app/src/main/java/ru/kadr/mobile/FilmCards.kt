@@ -65,10 +65,10 @@ internal fun audienceScore(film: Film): String? = audienceScore(film.facts)
 internal fun audienceScore(facts: FilmFacts): String? = facts.average?.let { String.format(russian, "%.1f", it) }
 
 /** «1996 · Криминал · ★ 4,1» for rows; the star is accent, the rest muted. Spoken without the symbol. One line; two
- * at a large font, so the score is not cut off. */
+ * at a large font, so the score is not cut off. Without [withScore] only «1996 · Криминал». */
 @Composable
-private fun RowMeta(film: Film) {
-    val score = audienceScore(film)
+private fun RowMeta(film: Film, withScore: Boolean = true) {
+    val score = if (withScore) audienceScore(film) else null
     val text = buildAnnotatedString {
         append(film.metadata(compact = true))
         if (score != null) {
@@ -202,18 +202,20 @@ internal val RowTextStart = Space.l + RowPoster.width + Space.m
 /**
  * Medium card: one row of an [InsetGroup]. Title, then one line of «year · genre · ★ score», then [caption] if given
  * (why it was picked) or else, with [showtime], the running time with the end time. The whole row is one target and one
- * announcement; [trailing] replaces the chevron, e.g. with a bookmark.
+ * announcement; [trailing] replaces the chevron, e.g. with a bookmark. Without [score] the meta line leaves out the
+ * audience score, for rows whose trailing control shows the user's own.
  */
 @Composable
 internal fun FilmRow(film: Film, now: LocalTime?, open: () -> Unit, modifier: Modifier = Modifier, userRating: Double? = null,
-                     caption: String? = null, showtime: Boolean = true, trailing: (@Composable () -> Unit)? = null) {
+                     caption: String? = null, showtime: Boolean = true, score: Boolean = true,
+                     trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().clickable(onClickLabel = "О фильме", onClick = open)
         .padding(start = Space.l, end = if (trailing != null) Space.xs else Space.m, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         Poster(film, Modifier.size(RowPoster))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(film.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            RowMeta(film)
+            RowMeta(film, score)
             when {
                 caption != null -> Text(caption, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

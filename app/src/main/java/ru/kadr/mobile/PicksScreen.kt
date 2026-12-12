@@ -160,17 +160,3 @@ internal fun HiddenSheet(lib: Library, unhide: (Int) -> Unit, close: () -> Unit)
         }
     }
 }
-
-/** Favourite people as a list for the collection tab. */
-@Composable
-internal fun FavoriteRow(person: FavoritePerson, films: Int, open: () -> Unit, remove: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Surface(onClick = open, Modifier.weight(1f), color = SurfaceColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(14.dp)) {
-                Text(person.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(plural(films, "фильм", "фильма", "фильмов") + " в каталоге", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-            }
-        }
-        IconButton(remove) { Icon(Icons.Default.Favorite, "Убрать «${person.name}» из любимых", tint = Accent) }
-    }
-}

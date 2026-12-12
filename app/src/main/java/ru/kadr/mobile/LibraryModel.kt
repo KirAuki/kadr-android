@@ -261,6 +261,35 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         pages.value = 1
         refresh()
     }
+    /**
+     * Debug builds: replaces ratings, the watchlist, marks and favourites with [DemoProfile], newest first in the
+     * profile's order, as if the user had rated them a minute apart. Films missing from the catalogue are skipped.
+     */
+    fun fillDemo() = execute {
+        val index = checkNotNull(currentIndex)
+        val now = clock()
+        fun at(i: Int) = now - i * 60_000L
+        db.runInTransaction {
+            dao.clearPersonal()
+            dao.clearFavorites()
+            DemoProfile.ratings.entries.forEachIndexed { i, (raw, score) ->
+                val id = IMPORT_OFFSET + raw
+                if (id in index.byId) dao.put(Personal(id, rating = score, ratedAt = at(i)))
+            }
+            DemoProfile.saved.forEachIndexed { i, raw ->
+                val id = IMPORT_OFFSET + raw
+                if (id in index.byId) dao.put((dao.person(id) ?: Personal(id)).copy(saved = true, savedAt = at(i)))
+            }
+            DemoProfile.favoriteDirectorsOf.forEachIndexed { i, raw ->
+                index.byId[IMPORT_OFFSET + raw]?.facts?.directors?.firstOrNull()?.let { dao.put(FavoritePerson(it.id, it.name, at(i))) }
+            }
+            dao.put(Setting("intro", "done"))
+        }
+        clearFilmReminders(getApplication())
+        pages.value = 1
+        refresh()
+    }
+
     fun import(uri: Uri) {
         if (!importing.compareAndSet(false,true)) return
         execute {

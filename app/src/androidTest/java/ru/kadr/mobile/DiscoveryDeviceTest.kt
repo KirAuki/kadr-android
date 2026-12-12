@@ -20,6 +20,8 @@ class DiscoveryDeviceTest {
         check(ctx.packageName.endsWith(".qa"))
         db.runInTransaction {
             db.catalog().clearPersonal()
+            // The demo profile adds favourite people; they change the selection of the tests that follow.
+            db.catalog().clearFavorites()
             db.catalog().put(Setting("welcome","false"))
             db.catalog().put(Setting("intro","done"))
             db.catalog().put(Setting("personal","true"))
@@ -70,8 +72,8 @@ class DiscoveryDeviceTest {
             await("История игрушек")
             scenario.recreate()
             await("История игрушек")
-            tap("Оценки · 1")
-            ui.onNodeWithContentDescription("Изменить оценку «История игрушек»").performClick()
+            tap("Оценки")
+            ui.onNodeWithContentDescription("Изменить оценку «История игрушек»", substring = true).performClick()
             inSheet("5 — очень понравилось").assertExists()
             val four = ui.onNode(hasContentDescription("Оценка 4 из 5") and hasAnyAncestor(hasTestTag(SHEET_TAG)))
             four.performClick()
@@ -80,7 +82,7 @@ class DiscoveryDeviceTest {
             four.performClick()
             inSheet("3,5 — неплохо").assertExists()
             inSheet("Сохранить оценку").performScrollTo().performClick()
-            ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("Ваша оценка: 3,5 из 5").fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("Ваша оценка: 3,5 из 5", substring = true).fetchSemanticsNodes().isNotEmpty() }
             tap("Каталог")
             ui.onNodeWithContentDescription("Фильтры").performClick()
             inSheet("Триллер").performScrollTo().performClick()
@@ -152,12 +154,30 @@ class DiscoveryDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             await("Сегодня вечером")
             tap("Коллекция")
-            await("Посмотреть · 2")
-            ui.onNodeWithContentDescription("Убрать «История игрушек» из списка").performClick()
-            await("Посмотреть · 1")
+            await(filmCount(2))
+            ui.onNodeWithContentDescription("Убрать «История игрушек» из списка «Посмотреть»").performClick()
+            await(filmCount(1))
             tap("Отменить")
-            await("Посмотреть · 2")
-            ui.onNodeWithContentDescription("Убрать «История игрушек» из списка").assertExists()
+            await(filmCount(2))
+            ui.onNodeWithContentDescription("Убрать «История игрушек» из списка «Посмотреть»").assertExists()
+        }
+    }
+
+    @Test fun demoProfileFillsRatingsWatchlistAndPeople() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("Сегодня вечером", 30000)
+            tap("Настройки")
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Заполнить демо-профилем"))
+            tap("Заполнить демо-профилем")
+            tap("Заполнить")
+            tap("Коллекция")
+            await("Амели")
+            tap("Оценки")
+            // The latest rating is first; the count closes the list of 30 and is not composed yet.
+            await("История игрушек")
+            ui.onNodeWithContentDescription("Ваша оценка: 5 из 5. Изменить оценку «История игрушек»").assertExists()
+            tap("Люди")
+            await("Квентин Тарантино")
         }
     }
 

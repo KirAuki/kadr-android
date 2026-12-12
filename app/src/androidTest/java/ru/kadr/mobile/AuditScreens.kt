@@ -60,12 +60,8 @@ class AuditScreens {
         }
     }
 
-    /** A varied taste: classics, animation, science fiction, crime; a few low and half-star scores. */
-    private val many = linkedMapOf(
-        1 to 5.0, 2571 to 4.5, 318 to 5.0, 858 to 4.0, 1270 to 4.5, 480 to 3.5, 356 to 4.0, 2019 to 5.0, 904 to 4.5,
-        260 to 4.0, 296 to 4.5, 50 to 4.0, 3114 to 4.5, 589 to 3.5, 1097 to 3.0, 2 to 2.5, 1196 to 4.0, 1198 to 4.0,
-        541 to 4.5, 1580 to 2.0, 527 to 4.5, 593 to 4.0, 47 to 4.0, 2959 to 3.5, 4993 to 4.0, 79132 to 4.5,
-        58559 to 4.0, 1210 to 3.5, 1136 to 5.0, 2700 to 1.5)
+    /** The same taste as the debug «Заполнить демо-профилем». */
+    private val many = DemoProfile.ratings
 
     // --- helpers --------------------------------------------------------------------------------------------------
 
@@ -87,6 +83,11 @@ class AuditScreens {
     private fun catalog() {
         tap("Каталог")
         ui.waitUntil(30_000) { ui.onAllNodesWithTag(SEARCH_TAG).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun collection() {
+        tap("Коллекция")
+        ui.waitUntil(30_000) { ui.onAllNodesWithTag(COLLECTION_TAG).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun list() = ui.onAllNodes(hasScrollToIndexAction()).onFirst()
@@ -170,10 +171,10 @@ class AuditScreens {
             shot("03-home-empty")
             catalog()
             shot("04-catalog-empty-profile")
-            tap("Коллекция"); await("Моя коллекция")
+            collection()
             shot("08-collection-saved-empty")
-            tap("Оценки · 0"); shot("09-collection-rated-empty")
-            tap("Люди · 0"); shot("09-collection-people-empty")
+            tap("Оценки"); shot("09-collection-rated-empty")
+            tap("Люди"); shot("09-collection-people-empty")
         }
     }
 
@@ -188,7 +189,7 @@ class AuditScreens {
     }
 
     @Test fun c_manyRatings() {
-        profile(intro = true, ratings = many, saved = listOf(4973, 2324, 1704, 3147))
+        profile(intro = true, ratings = many, saved = DemoProfile.saved)
         launch().use {
             await("по вашим оценкам"); await("О фильме")
             shot("03-home-many", settle = 6000)
@@ -234,14 +235,37 @@ class AuditScreens {
             instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
             ui.onNodeWithContentDescription("Фильтры, активных", substring = true).performScrollTo()
             ui.onNodeWithText("Триллер").performClick()
-            tap("Коллекция"); await("Моя коллекция")
+            collection()
             shot("08-collection-saved")
-            ui.onNodeWithText("Оценки · ", substring = true).performClick(); shot("09-collection-rated")
+            tap("Оценки"); shot("09-collection-rated")
             tap("Настройки"); await("Режим подбора")
             shot("10-settings")
             scrollTo("Кадр 0"); shot("10-settings-bottom")
             scrollTo("Скрытые из подборки")
             ui.onNodeWithText("Скрытые из подборки").performClick(); shot("10-hidden-sheet-empty")
+        }
+    }
+
+    @Test fun f_demoProfile() {
+        profile(intro = true)
+        launch().use {
+            await("Сегодня вечером")
+            tap("Настройки"); await("Режим подбора")
+            scrollTo("Заполнить демо-профилем"); tap("Заполнить демо-профилем")
+            await("Демо-профиль"); shot("10-demo-confirm")
+            tap("Заполнить")
+            collection(); await("Амели")    // at 2× the count under the list is not composed yet
+            shot("08-collection-demo-saved", settle = 3000)
+            // The count closes the list of 30: not composed yet. The latest rating is first.
+            tap("Оценки"); await("История игрушек"); shot("09-collection-demo-rated", settle = 3000)
+            tap("Люди"); await("Квентин Тарантино"); shot("09-collection-demo-people")
+            // Mid-swipe back from «Люди»: the thumb follows the finger towards «Оценки».
+            val pager = ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange))
+            pager.performTouchInput {
+                down(centerLeft); moveBy(androidx.compose.ui.geometry.Offset(width * 0.4f, 0f))
+            }
+            shot("09-collection-demo-swipe", settle = 200)
+            pager.performTouchInput { up() }
         }
     }
 
@@ -259,12 +283,12 @@ class AuditScreens {
             closeSheet()
             ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Ваша оценка", substring = true))
             ui.onNodeWithText("Ваша оценка", substring = true).performClick()
-            await("Ваше впечатление"); shot("07-rating-sheet-rated")
+            await("Ещё касание"); shot("07-rating-sheet-rated")
         }
         launch(170355).use {
             await("Mulholland"); shot("06-detail-no-plot-english")
             ui.onNodeWithText("☆ Оценить").performClick()
-            await("Ваше впечатление"); shot("07-rating-sheet-new")
+            await("Ещё касание"); shot("07-rating-sheet-new")
             ui.onNodeWithContentDescription("Оценка 4 из 5").performClick().performClick()
             shot("07-rating-sheet-half")
         }

@@ -1,5 +1,9 @@
 package ru.kadr.mobile
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +31,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /** Outlined pill: a secondary choice that must not compete with the primary action, e.g. «30 оценок». */
@@ -117,30 +123,86 @@ internal fun ChoiceGroup(options: List<String>, selected: Int, onSelect: (Int) -
 }
 
 /**
- * iOS segmented control: options side by side on a grey track, the chosen one on an accent thumb. The thumb is 6:1
- * against the track and its label changes weight, so the choice does not rest on hue alone (WCAG 1.4.1, 1.4.11). The
- * segments are 48 dp tall. When a label would not fit its segment on one line (a large font), the options go two per
- * row instead of breaking words.
+ * Widths in px of segments laid out in one row of [total] px: equal when every label fits an equal share, otherwise
+ * each as wide as its label and an equal part of what is left; null when even that does not fit and the segments must
+ * wrap. [labels] are the label widths, [padding] the horizontal padding of one segment, [gap] the space between them.
+ */
+internal fun segmentWidths(labels: List<Int>, padding: Int, gap: Int, total: Int): List<Int>? {
+    val room = total - gap * (labels.size - 1)
+    val equal = room / labels.size
+    val widths = when {
+        labels.all { it + padding <= equal } -> List(labels.size) { equal }
+        labels.sum() + padding * labels.size <= room -> {
+            val spare = (room - labels.sum() - padding * labels.size) / labels.size
+            labels.map { it + padding + spare }
+        }
+        else -> return null
+    }
+    // Rounding leftovers go to the last segment, so the row ends flush with the track.
+    return widths.dropLast(1) + (room - widths.dropLast(1).sum())
+}
+
+/**
+ * iOS segmented control: options side by side on a grey track, the chosen one on an accent thumb that slides between
+ * them (it jumps with animations off). The thumb is 6:1 against the track and its label changes weight, so the choice
+ * does not rest on hue alone (WCAG 1.4.1, 1.4.11). The segments are 48 dp tall. [position] lets a pager drive the thumb
+ * while the user swipes: 1.4 is 40 % of the way from the second option to the third. At a large font the segments
+ * first give up equal widths ([segmentWidths]) to stay on one line; only when that fails do they go two per row, or
+ * one, instead of breaking words, and the thumb then sits in the chosen cell.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
+                              position: Float? = null) {
     val style = MaterialTheme.typography.labelLarge
+    val bold = style.copy(fontWeight = FontWeight.Bold)
     val measurer = rememberTextMeasurer()
+    val still = reducedMotion()
     BoxWithConstraints(modifier.fillMaxWidth().clip(Radius.m).background(FillColor).padding(3.dp).selectableGroup()) {
         val gap = 3.dp
-        val segment = with(LocalDensity.current) { ((maxWidth - gap * (options.size - 1)) / options.size - Space.s).roundToPx() }
-        val bold = style.copy(fontWeight = FontWeight.Bold)
-        val columns = if (options.all { measurer.measure(it, bold).size.width <= segment }) options.size else 2
-        FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-            options.forEachIndexed { index, option ->
-                val chosen = index == selected
-                Box(Modifier.weight(1f).heightIn(min = TouchTarget).clip(SegmentShape)
-                    .background(if (chosen) Accent else Color.Transparent)
-                    .selectable(chosen, role = Role.RadioButton, onClick = { onSelect(index) }).padding(horizontal = Space.xs, vertical = 6.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(option, color = if (chosen) Ground else TextMain, textAlign = TextAlign.Center,
-                        style = if (chosen) bold else style)
+        val density = LocalDensity.current
+        val labels = options.map { measurer.measure(it, bold).size.width }
+        val widths = with(density) { segmentWidths(labels, (Space.xs * 2).roundToPx(), gap.roundToPx(), maxWidth.roundToPx()) }
+        @Composable
+        fun Segment(index: Int, option: String, chosen: Boolean, fill: Color, modifier: Modifier) =
+            Box(modifier.heightIn(min = TouchTarget).clip(SegmentShape).background(fill)
+                .selectable(chosen, role = Role.RadioButton, onClick = { onSelect(index) }).padding(horizontal = Space.xs, vertical = 6.dp),
+                contentAlignment = Alignment.Center) {
+                Text(option, color = if (chosen) Ground else TextMain, textAlign = TextAlign.Center, style = if (chosen) bold else style,
+                    maxLines = 1, softWrap = false)
+            }
+        if (widths != null) {
+            val target = position ?: selected.toFloat()
+            // A pager already moves smoothly; only a tap needs the spring.
+            val at by animateFloatAsState(target, if (still || position != null) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                label = "thumb")
+            val lit = if (position != null) Math.round(position) else selected
+            val gapPx = with(density) { gap.roundToPx() }
+            val starts = widths.runningFold(0) { x, w -> x + w + gapPx }
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.matchParentSize()) {
+                    // Between two segments of different widths the thumb moves and resizes in step.
+                    val from = at.toInt().coerceIn(0, options.lastIndex)
+                    val to = (from + 1).coerceAtMost(options.lastIndex)
+                    val f = (at - from).coerceIn(0f, 1f)
+                    val x = starts[from] + (starts[to] - starts[from]) * f
+                    val w = widths[from] + (widths[to] - widths[from]) * f
+                    Box(Modifier.offset { IntOffset(Math.round(x), 0) }.width(with(density) { w.toDp() }).fillMaxHeight()
+                        .clip(SegmentShape).background(Accent))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    options.forEachIndexed { index, option ->
+                        Segment(index, option, index == lit, Color.Transparent, Modifier.width(with(density) { widths[index].toDp() }))
+                    }
+                }
+            }
+        } else {
+            val columns = if (with(density) { ((maxWidth - gap) / 2 - Space.s).roundToPx() } >= labels.max()) 2 else 1
+            FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(gap)) {
+                options.forEachIndexed { index, option ->
+                    val chosen = index == selected
+                    Segment(index, option, chosen, if (chosen) Accent else Color.Transparent, Modifier.weight(1f))
                 }
             }
         }

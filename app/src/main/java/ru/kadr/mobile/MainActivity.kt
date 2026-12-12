@@ -139,6 +139,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
     var pickingEnd by rememberSaveable { mutableStateOf(false) }
     var personFor by rememberSaveable { mutableStateOf("") }
     var hiddenList by rememberSaveable { mutableStateOf(false) }
+    var demoAsked by rememberSaveable { mutableStateOf(false) }
     val detailState = rememberSaveableStateHolder()
     val listState = rememberSaveableStateHolder()
 
@@ -201,7 +202,8 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         return
     }
 
-    val anySheet = ratingFor != 0 || filtering || explanation != 0 || confirming || storageInfo || personFor.isNotEmpty() || hiddenList
+    val anySheet = ratingFor != 0 || filtering || explanation != 0 || confirming || storageInfo || personFor.isNotEmpty() || hiddenList ||
+        demoAsked
     BackHandler(enabled = !anySheet && (film != null || section != Section.Home)) {
         if (film != null) leaveFilm() else section = Section.Home
     }
@@ -232,6 +234,11 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                 PickActions(::openFilm, model::toggle, { explanation = it }, ::hide, model::showMore, model::refreshRecommendations)) {
                 allPicks = false
             }
+        } else if (section == Section.Collection) {
+            CollectionScreen(Modifier.fillMaxSize().padding(padding), lib, collectionTab, { collectionTab = it }, CollectionActions(
+                open = ::openFilm, unsave = ::unsave, editRating = { ratingFor = it }, findFilm = { section = Section.Catalog },
+                rateFirst = { onboarding = true }, openPerson = { personFor = it },
+                removePerson = { model.toggleFavorite(Credit(it.id, it.name, ru.kadr.mobile.Role.Actor)) }))
         } else listState.SaveableStateProvider(section.name) {
             // The catalogue pads its own items: its shelves and genre row scroll to the screen edges, and its inset
             // grouped list must not have gaps between rows.
@@ -265,13 +272,11 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                             browseItems(lib, recommendations, BrowseActions(::openFilm, { openGenre(it, null) },
                                 { openGenre(it.genre, it.years) }))
                         }
-                        Section.Collection -> collectionItems(lib, collectionTab, { collectionTab = it }, ::openFilm, ::unsave,
-                            { ratingFor = it }, { section = Section.Catalog }, { onboarding = true },
-                            { personFor = it }, { model.toggleFavorite(Credit(it.id, it.name, ru.kadr.mobile.Role.Actor)) })
+                        Section.Collection -> Unit    // drawn above: its lists sit side by side in a pager
                         Section.Settings -> settingsItems(lib, importing, SettingsActions(
                             mode = { model.set("mode", it.name) }, storageInfo = { storageInfo = true }, reset = { confirming = true },
                             research = { research = true }, personal = { model.set("personal", it.toString()) },
-                            import = { importer.launch(arrayOf("*/*")) }, hidden = { hiddenList = true }))
+                            import = { importer.launch(arrayOf("*/*")) }, hidden = { hiddenList = true }, demo = { demoAsked = true }))
                     }
                 }
             }
@@ -306,6 +311,11 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
         text = { Text("Оценки, список «Посмотреть» и напоминания будут удалены. Каталог фильмов останется, подбор вернётся в автоматический режим.") },
         confirmButton = { TextButton({ model.reset(); confirming = false }) { Text("Сбросить", color = Danger) } },
         dismissButton = { TextButton({ confirming = false }) { Text("Отмена") } })
+    if (demoAsked) AlertDialog(onDismissRequest = { demoAsked = false }, title = { Text("Демо-профиль") },
+        text = { Text("${plural(DemoProfile.ratings.size, "оценка", "оценки", "оценок")}, ${filmCount(DemoProfile.saved.size)} " +
+            "в «Посмотреть» и ${DemoProfile.favoriteDirectorsOf.size} любимых режиссёра. Текущие оценки и коллекция будут заменены.") },
+        confirmButton = { TextButton({ model.fillDemo(); demoAsked = false; collectionTab = CollectionTab.Saved }) { Text("Заполнить") } },
+        dismissButton = { TextButton({ demoAsked = false }) { Text("Отмена") } })
     if (storageInfo) AlertDialog(onDismissRequest = { storageInfo = false }, title = { Text("Данные на устройстве") },
         text = { Text("Оценки, список «Посмотреть» и настройки хранятся только в памяти телефона. " +
             "Приложение работает без интернета и никуда их не отправляет. Подборка рассчитывается на устройстве.") },

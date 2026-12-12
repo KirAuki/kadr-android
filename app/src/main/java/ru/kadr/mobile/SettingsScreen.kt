@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 internal class SettingsActions(
     val mode: (Mode) -> Unit, val storageInfo: () -> Unit, val reset: () -> Unit,
     val research: () -> Unit, val personal: (Boolean) -> Unit, val import: () -> Unit, val hidden: () -> Unit,
+    val demo: () -> Unit,
 )
 
 /** Screen 10. Research controls are visible only in the debug (research) build. */
@@ -64,6 +65,9 @@ internal fun LazyListScope.settingsItems(lib: Library, importing: Boolean, actio
                 }
                 SettingsRow(if (importing) "Обновление…" else "Обновить каталог из файла",
                     onClick = if (importing) null else actions.import)
+                SettingsRow("Заполнить демо-профилем", onClick = actions.demo) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMain)
+                }
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -65,26 +66,32 @@ internal fun RatingSheet(film: Film, current: Double?, dismiss: () -> Unit, save
         }
     }
     KadrSheet(dismiss) {
-        SheetHeader("Ваше впечатление", dismiss)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Poster(film, Modifier.size(64.dp, 80.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(film.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        // As the App Store's rating prompt: the film in the middle, large stars under it, no title of its own.
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = TouchTarget), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Poster(film, Modifier.padding(bottom = Space.s).size(72.dp, 108.dp).clip(Radius.s))
+                Text(film.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
             }
+            SheetClose(dismiss, Modifier.align(Alignment.TopEnd))
         }
-        StarPicker(score, { score = it }, Modifier.fillMaxWidth(), enabled = !saving)
-        Text(ratingLabel(score), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            textAlign = TextAlign.Center, color = TextMuted)
-        Text("Нажмите на звезду ещё раз, чтобы поставить половину.", Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+        StarPicker(score, { score = it }, Modifier.fillMaxWidth().padding(top = Space.s), starSize = 44, enabled = !saving)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(ratingLabel(score), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium, color = if (score > 0.0) TextMain else TextMuted)
+            Text("Ещё касание — ползвезды", textAlign = TextAlign.Center, color = TextMuted,
+                style = MaterialTheme.typography.bodySmall)
+        }
         if (failed) Text("Не удалось сохранить оценку. Выбор сохранён, попробуйте ещё раз.",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        PrimaryButton(if (saving) "Сохраняем…" else "Сохранить оценку", { commit(score) }, Modifier.fillMaxWidth(),
-            enabled = score > 0.0 && !saving)
-        if (current != null) TextButton({ commit(0.0) }, Modifier.align(Alignment.CenterHorizontally), enabled = !saving) {
-            Text("Удалить оценку", color = Danger)
-        }
+        // Until a star is chosen the button is grey, not a faded accent that looks broken.
+        if (score > 0.0) PrimaryButton(if (saving) "Сохраняем…" else "Сохранить оценку", { commit(score) }, Modifier.fillMaxWidth(),
+            enabled = !saving)
+        else SecondaryButton("Сохранить оценку", {}, Modifier.fillMaxWidth(), enabled = false)
+        if (current != null) QuietButton("Удалить оценку", { commit(0.0) }, Modifier.align(Alignment.CenterHorizontally),
+            color = Danger, enabled = !saving)
     }
 }
 

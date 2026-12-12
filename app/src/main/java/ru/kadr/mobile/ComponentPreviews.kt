@@ -159,7 +159,7 @@ private fun SheetFrame(content: @Composable ColumnScope.() -> Unit) =
 internal fun SheetPreview() = Specimen("Лист", padded = false) {
     var score by remember { mutableDoubleStateOf(4.5) }
     SheetFrame {
-        SheetHeader("Ваше впечатление") {}
+        SheetHeader("Фильтры") {}
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Poster(SampleFilms.memento, Modifier.size(56.dp, 84.dp))
             Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {

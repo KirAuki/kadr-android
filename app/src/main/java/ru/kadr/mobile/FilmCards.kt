@@ -60,7 +60,9 @@ import java.util.Locale
 private val russian = Locale.forLanguageTag("ru")
 
 /** Average audience score in Russian notation, «4,1»; null when nobody has rated the film. */
-internal fun audienceScore(film: Film): String? = film.facts.average?.let { String.format(russian, "%.1f", it) }
+internal fun audienceScore(film: Film): String? = audienceScore(film.facts)
+
+internal fun audienceScore(facts: FilmFacts): String? = facts.average?.let { String.format(russian, "%.1f", it) }
 
 /** «1996 · Криминал · ★ 4,1» for rows; the star is accent, the rest muted. Spoken without the symbol. One line; two
  * at a large font, so the score is not cut off. */

@@ -3,6 +3,7 @@ package ru.kadr.mobile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -10,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -160,4 +162,39 @@ internal fun InsetGroup(modifier: Modifier = Modifier, content: @Composable Colu
 internal fun GroupDivider(start: Dp = Space.l) {
     val pixel = with(LocalDensity.current) { 1.toDp() }
     Box(Modifier.padding(start = start).fillMaxWidth().height(pixel).background(DividerColor))
+}
+
+/**
+ * Row of an [InsetGroup] that leads somewhere, as in iOS Settings: an icon on a tinted tile, the title (with a small
+ * [caption] above it), and a chevron. The whole row is one 48 dp+ target.
+ */
+@Composable
+internal fun GroupRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Painter? = null,
+                      caption: String? = null, onClickLabel: String? = null) {
+    Row(modifier.fillMaxWidth().heightIn(min = TouchTarget).clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+        .padding(start = Space.l, end = Space.m, top = Space.m, bottom = Space.m),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        if (icon != null) Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(AccentTint), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(18.dp), tint = Accent)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (caption != null) Text(caption, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(22.dp), tint = TextMuted)
+    }
+}
+
+/** Grey capsule that leads somewhere, e.g. a genre or a person on the film page; [leading] marks a favourite. */
+@Composable
+internal fun CapsuleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: Painter? = null,
+                           description: String? = null) {
+    Box(modifier.minimumInteractiveComponentSize().clip(Radius.pill).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Row(Modifier.clip(Radius.pill).background(FillColor).padding(horizontal = 14.dp, vertical = Space.s),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (leading != null) Icon(leading, description, Modifier.size(16.dp), tint = Accent)
+            Text(text, style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }

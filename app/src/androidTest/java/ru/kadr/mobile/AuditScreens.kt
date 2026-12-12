@@ -238,7 +238,7 @@ class AuditScreens {
         profile(intro = true, ratings = many)
         launch(296).use {
             await("Криминальное чтиво")
-            shot("06-detail")
+            shot("06-detail", settle = 5000)    // the wide still loads from the network
             ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Режиссёр")); shot("06-detail-people")
             ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Оценки зрителей")); shot("06-detail-audience")
             ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Похожие", substring = true)); shot("06-detail-related")

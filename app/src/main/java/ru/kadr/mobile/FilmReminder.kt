@@ -18,6 +18,9 @@ import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,7 +96,7 @@ internal fun FilmReminderButton(film: Film) {
         val message = if (allowed) schedule(context, film) else "Для напоминания нужно разрешить уведомления в настройках Android."
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
-    TextButton(onClick = { dialog = true }) { Text("Напоминание на вечер") }
+    GroupRow("Напоминание на вечер", { dialog = true }, icon = rememberVectorPainter(Icons.Default.Notifications))
     if (dialog) {
         val pending = scheduler(context).getPendingJob(film.id) != null
         AlertDialog(onDismissRequest = { dialog = false }, title = { Text("Напоминание на вечер") },

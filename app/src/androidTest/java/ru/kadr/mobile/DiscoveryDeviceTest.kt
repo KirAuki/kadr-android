@@ -199,7 +199,9 @@ class DiscoveryDeviceTest {
             ui.waitUntil(10000) { ui.onAllNodesWithText("Toy Story 2").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithContentDescription("Назад").performScrollTo().performClick()
             ui.onNodeWithText("Джон Лассетер").assertExists()
-            ui.onNodeWithText("Анимация").performScrollTo().performClick()
+            // Genres sit in a sideways row: bring their heading into view first, then tap.
+            ui.onNodeWithText("Жанры").performScrollTo()
+            ui.onNodeWithText("Анимация").performClick()
             ui.onNodeWithContentDescription("Фильтры, активных: 1").assertExists()
             ui.onNodeWithText("Найдите свой фильм").assertExists()
         }

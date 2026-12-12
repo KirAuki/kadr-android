@@ -221,10 +221,10 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                     pick?.let(::reasonOf), { explanation = film.id },
                     if (film.id in lib.index.byId) ({ key -> openGenre(key, null) }) else null,
                     plot, lib.favoriteIds, { personFor = it.id }) {
-                    if (alike.isNotEmpty()) FilmShelf("Похожие по сюжету и людям", alike, lib.saved, lib.ratings, ::openFilm)
-                    if (related.isNotEmpty()) FilmShelf(
+                    if (alike.isNotEmpty()) Shelf("Похожие по сюжету и людям", alike, ::openFilm, ratings = lib.ratings, saved = lib.saved)
+                    if (related.isNotEmpty()) Shelf(
                         if (lib.index.neighbors[film.id].isNullOrEmpty()) "В тех же жанрах" else "Похожие по оценкам зрителей",
-                        related, lib.saved, lib.ratings, ::openFilm)
+                        related, ::openFilm, ratings = lib.ratings, saved = lib.saved)
                 }
             }
         } else if (allPicks) {

@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
@@ -107,14 +108,13 @@ internal fun PeopleBlock(facts: FilmFacts, favorites: Set<String>, open: (Credit
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         groups.forEach { (label, people) ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                CapsuleRow {
                     people.forEach { person ->
                         val favorite = person.id in favorites
-                        AssistChip({ open(person) }, { Text(person.name) }, shape = RoundedCornerShape(50),
-                            leadingIcon = if (favorite) ({
-                                Icon(Icons.Default.Favorite, "В любимых", Modifier.size(16.dp), tint = Accent)
-                            }) else null)
+                        CapsuleButton(person.name, { open(person) },
+                            leading = if (favorite) rememberVectorPainter(Icons.Default.Favorite) else null,
+                            description = if (favorite) "В любимых" else null)
                     }
                 }
             }

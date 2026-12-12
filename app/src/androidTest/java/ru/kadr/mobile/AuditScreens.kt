@@ -84,6 +84,11 @@ class AuditScreens {
 
     private fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
 
+    private fun catalog() {
+        tap("Каталог")
+        ui.waitUntil(30_000) { ui.onAllNodesWithTag(SEARCH_TAG).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     private fun list() = ui.onAllNodes(hasScrollToIndexAction()).onFirst()
 
     private fun scrollTo(text: String) = runCatching { list().performScrollToNode(hasText(text, substring = true)) }
@@ -163,7 +168,7 @@ class AuditScreens {
             tap("Продолжить без новых оценок")
             await("популярное для начала")
             shot("03-home-empty")
-            tap("Каталог"); await("Найдите свой фильм")
+            catalog()
             shot("04-catalog-empty-profile")
             tap("Коллекция"); await("Моя коллекция")
             shot("08-collection-saved-empty")
@@ -193,9 +198,10 @@ class AuditScreens {
             tap("До …"); await("До какого времени смотреть?"); shot("03-home-end-picker")
             tap("Готово"); await("О фильме"); shot("03-home-own-end", settle = 6000)
             tap("Любое"); await("О фильме")
-            tap("Каталог"); await("Найдите свой фильм")
+            catalog()
             scrollTo("Открытия"); shot("04-catalog-discoveries")
-            list().performScrollToIndex(7); shot("04-catalog-shelves")
+            scrollTo("Детективы"); shot("04-catalog-shelves")
+            list().performScrollToNode(hasTestTag(RESULTS_TAG)); shot("04-catalog-list")
             list().performScrollToIndex(0)    // the catalogue keeps its scroll position for the later scenes
             tap("Для вас"); await("О фильме")
             scrollTo("Вся подборка")
@@ -209,7 +215,7 @@ class AuditScreens {
             scrollTo("О фильме"); tap("О фильме")
             await("Сюжет"); shot("06-detail-featured")
             ui.onNodeWithContentDescription("Назад").performClick()
-            tap("Каталог"); await("Найдите свой фильм")
+            catalog()
             shot("04-catalog")
             type("Щщщзз")
             await("Ничего не найдено"); shot("04-search-no-results")
@@ -217,12 +223,17 @@ class AuditScreens {
             runCatching { await("В описании сюжета", 10_000) }; shot("04-search-plot")
             type("")
             ui.onNodeWithContentDescription("Фильтры", substring = true).performClick()
-            await("Год выпуска"); shot("05-filters")
-            closeSheet()
-            scrollTo("Найдено")    // under the catalogue's shelves since 0.8
+            await("Годы"); shot("05-filters")
+            // 0.8: applied conditions as capsules under the search field, the filter button filled.
+            ui.onNode(hasText("Триллер") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+            ui.onNode(hasText("Показать") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+            await("Триллер"); shot("04-catalog-filtered")
+            runCatching { list().performScrollToNode(hasTestTag(RESULTS_TAG)) }    // under the catalogue's shelves since 0.8
             ui.onNodeWithContentDescription("Порядок", substring = true).performClick()
             shot("04-sort-menu")
             instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            ui.onNodeWithContentDescription("Фильтры, активных", substring = true).performScrollTo()
+            ui.onNodeWithText("Триллер").performClick()
             tap("Коллекция"); await("Моя коллекция")
             shot("08-collection-saved")
             ui.onNodeWithText("Оценки · ", substring = true).performClick(); shot("09-collection-rated")

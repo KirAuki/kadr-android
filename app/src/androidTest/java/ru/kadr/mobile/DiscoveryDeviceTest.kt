@@ -30,6 +30,8 @@ class DiscoveryDeviceTest {
     private fun await(text: String, timeout: Long = 20000, substring: Boolean = false) =
         ui.waitUntil(timeout) { ui.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = ui.onNodeWithText(text).performClick()
+    private fun awaitCatalog() = ui.waitUntil(20000) { ui.onAllNodesWithTag(SEARCH_TAG).fetchSemanticsNodes().isNotEmpty() }
+    private fun search(text: String) = ui.onNodeWithTag(SEARCH_TAG).performTextInput(text)
     private fun inSheet(text: String) = ui.onNode(hasText(text) and hasAnyAncestor(hasTestTag(SHEET_TAG)))
 
     @Test fun welcomeIsShownOnceAndCanBeSkipped() {
@@ -37,7 +39,7 @@ class DiscoveryDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             await("Подобрать фильмы")
             tap("Пока посмотреть каталог")
-            await("Найдите свой фильм")
+            awaitCatalog()
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             await("Сегодня вечером")
@@ -89,7 +91,7 @@ class DiscoveryDeviceTest {
             inSheet("От").performScrollTo().performTextReplacement("1995")
             inSheet("До").performScrollTo().performTextReplacement("1995")
             inSheet("Показать").performScrollTo().performClick()
-            await("Найдено: 45")
+            await(filmCount(45))
             ui.onNodeWithContentDescription("Фильтры, активных: 2").assertExists()
             scenario.close()
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -107,10 +109,11 @@ class DiscoveryDeviceTest {
             // Since 0.8 the shelves are in the catalogue. Its first scrollable node is the screen's column.
             tap("Каталог")
             ui.waitUntil(30000) {
-                runCatching { ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Открытия")) }.isSuccess
+                runCatching { ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasTestTag(DISCOVERIES_TAG)) }.isSuccess
             }
-            val why = ui.onAllNodes(hasText("Почему?") and hasAnyAncestor(hasTestTag(DISCOVERIES_TAG)))
-            why.onFirst().performClick()
+            // The tiles carry titles only; why a discovery was picked is on its film page.
+            ui.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(DISCOVERIES_TAG))).onFirst().performClick()
+            ui.onNodeWithText("Почему в подборке").performScrollTo().performClick()
             inSheet("Открытие").assertExists()
         }
     }
@@ -137,7 +140,7 @@ class DiscoveryDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             await("Сегодня вечером", 30000)
             tap("Каталог")
-            ui.onNodeWithText("Название, имя или сюжет").performTextInput("путешествие во времени")
+            search("путешествие во времени")
             await("В описании сюжета")
             ui.onNodeWithText("Ничего не найдено").assertDoesNotExist()
         }
@@ -162,10 +165,10 @@ class DiscoveryDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             await("Сегодня вечером")
             tap("Каталог")
-            await("Найдите свой фильм")
+            awaitCatalog()
             val size = InstrumentationRegistry.getInstrumentation().context.assets.open(CATALOG_ASSET).use(::readCatalog).movies.size
             // Since 0.8 the count sits under the catalogue's shelves.
-            ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Найдено: $size"))
+            ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText(filmCount(size)))
             tap("Настройки")
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Стенд исследования"))
             tap("Стенд исследования")
@@ -184,7 +187,7 @@ class DiscoveryDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             await("Сегодня вечером", 30000)
             tap("Каталог")
-            ui.onNodeWithText("Название, имя или сюжет").performTextInput("Toy Story")
+            search("Toy Story")
             tap("История игрушек")
             ui.onNodeWithText("Джон Лассетер").performScrollTo().assertIsDisplayed()
             ui.onNodeWithText("Похожие по оценкам зрителей").performScrollTo().assertIsDisplayed()
@@ -203,7 +206,7 @@ class DiscoveryDeviceTest {
             ui.onNodeWithText("Жанры").performScrollTo()
             ui.onNodeWithText("Анимация").performClick()
             ui.onNodeWithContentDescription("Фильтры, активных: 1").assertExists()
-            ui.onNodeWithText("Найдите свой фильм").assertExists()
+            ui.onNodeWithTag(SEARCH_TAG).assertExists()
         }
     }
 

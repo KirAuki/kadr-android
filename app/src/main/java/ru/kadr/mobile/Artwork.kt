@@ -1,27 +1,11 @@
 package ru.kadr.mobile
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,71 +32,6 @@ internal fun TileTitle(title: String) = Text(title, style = MaterialTheme.typogr
 @Composable
 internal fun TileMeta(film: Film) = Text(film.metadata(compact = true), color = TextMuted,
     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
-@Composable
-fun PosterTile(film: Film, modifier: Modifier, saved: Boolean, rating: Double?, toggle: (() -> Unit)? = null,
-               why: (() -> Unit)? = null, open: () -> Unit) {
-    Column(modifier) {
-        Box {
-            Poster(film, Modifier.fillMaxWidth().aspectRatio(0.82f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open))
-            if (rating != null) Surface(modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                color = Scrim, shape = RoundedCornerShape(8.dp)) {
-                Text("★ ${formatStars(rating)}", Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    .semantics { contentDescription = "Ваша оценка: ${formatStars(rating)} из 5" },
-                    color = Accent, style = MaterialTheme.typography.labelMedium)
-            }
-            if (toggle != null) BookmarkButton(saved, film.title, toggle, Modifier.align(Alignment.TopEnd).padding(6.dp))
-            else if (saved) Surface(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                color = Scrim, shape = RoundedCornerShape(8.dp)) {
-                Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", Modifier.padding(5.dp).size(18.dp), tint = Accent)
-            }
-        }
-        // Fixed line counts keep every tile in a row the same height, so «Почему?» lines up whatever the title length.
-        Column(Modifier.clickable(onClick = open).padding(top = 6.dp)) {
-            TileTitle(film.title)
-            TileMeta(film)
-        }
-        if (why != null) Text("Почему?", Modifier.heightIn(min = 40.dp).clickable(role = Role.Button,
-            onClickLabel = "Почему этот фильм?", onClick = why).wrapContentHeight(Alignment.CenterVertically),
-            color = Accent, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-@Composable
-internal fun FilmShelf(title: String, films: List<Film>, saved: Set<Int>, ratings: Map<Int, Double>,
-                       open: (Int) -> Unit, showAll: (() -> Unit)? = null, action: String = "Все фильмы") {
-    val width = tileWidth()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ShelfHeader(title, showAll, action)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(films, key = { it.id }) { film ->
-                PosterTile(film, Modifier.width(width), film.id in saved, ratings[film.id]) { open(film.id) }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ShelfHeader(title: String, showAll: (() -> Unit)?, action: String = "Все фильмы") {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        if (showAll != null) TextButton(showAll) { Text(action) }
-    }
-}
-
-/** «✧ reason · Почему?» row; the whole row opens the explanation sheet. */
-@Composable
-internal fun ReasonLine(reason: String, why: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-        .clickable(role = Role.Button, onClickLabel = "Почему этот фильм?", onClick = why)
-        .heightIn(min = 48.dp).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(painterResource(R.drawable.spark), null, Modifier.size(20.dp), tint = Sand)
-        // No line limit: a reason cut at a large font says nothing; reasons are one line at the normal size.
-        Text(reason, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text("Почему?", color = Accent, style = MaterialTheme.typography.labelLarge)
-    }
-}
 
 /** One-line reason built from the components that actually contributed to the score. */
 internal fun shortReason(pick: Pick, titleOf: (Int) -> String? = { null }): String {

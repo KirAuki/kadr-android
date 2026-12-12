@@ -133,9 +133,9 @@ internal fun PersonSheet(person: Credit, lib: Library, toggle: () -> Unit, open:
         if (favorite) SecondaryButton("♥ В любимых · убрать", toggle, Modifier.fillMaxWidth())
         else PrimaryButton("♡ Добавить в любимые", toggle, Modifier.fillMaxWidth())
         val width = tileWidth()
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             items(films, key = { it.id }) { film ->
-                PosterTile(film, Modifier.width(width), film.id in lib.saved, lib.ratings[film.id]) { open(film.id) }
+                FilmTile(film, { open(film.id) }, width = width, userRating = lib.ratings[film.id], saved = film.id in lib.saved)
             }
         }
     }

@@ -30,7 +30,7 @@ class ReminderDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 ui.waitUntil(30000) { ui.onAllNodesWithText("Сегодня вечером").fetchSemanticsNodes().isNotEmpty() }
                 ui.onNodeWithText("Каталог").performClick()
-                ui.onNodeWithText("Название, имя или сюжет").performTextInput("Toy Story")
+                ui.onNodeWithTag(SEARCH_TAG).performTextInput("Toy Story")
                 ui.onNodeWithText("История игрушек").performClick()
                 fun reminder(action: String) {
                     ui.onNodeWithText("Напоминание на вечер").performScrollTo().performClick()

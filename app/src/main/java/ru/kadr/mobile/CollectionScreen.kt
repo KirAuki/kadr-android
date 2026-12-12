@@ -93,19 +93,3 @@ private fun CollectionRow(film: Film, rating: Double?, open: () -> Unit, action:
         action()
     }
 }
-
-/** Compact row for one-column layouts at large font sizes. */
-@Composable
-internal fun MovieRow(film: Film, rating: Double?, saved: Boolean, open: () -> Unit) {
-    Surface(onClick = open, color = SurfaceColor, contentColor = TextMain, shape = RoundedCornerShape(16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Poster(film, Modifier.size(64.dp, 80.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(film.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                if (rating != null) StarLine(rating)
-            }
-            if (saved) Icon(painterResource(R.drawable.bookmark_on), "В списке «Посмотреть»", tint = Accent)
-        }
-    }
-}

@@ -233,9 +233,10 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                 allPicks = false
             }
         } else listState.SaveableStateProvider(section.name) {
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).padding(horizontal = ScreenPadding)) {
-                val columns = gridColumns(maxWidth, 136.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
-                val available = remember(lib.index) { lib.index.byGenre.keys.sortedBy(::genreLabel) }
+            // The catalogue pads its own items: its shelves and genre row scroll to the screen edges, and its inset
+            // grouped list must not have gaps between rows.
+            val catalog = section == Section.Catalog
+            Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (catalog) 0.dp else ScreenPadding)) {
                 val results = remember(lib.index, query, filter, lib.ratings.keys) {
                     filterCatalog(lib.index, query, filter, lib.ratings.keys)
                 }
@@ -251,7 +252,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                 }
                 val now = currentMinute()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(if (catalog) 0.dp else 14.dp)) {
                     when (section) {
                         Section.Home -> homeItems(lib, recommendations, timeLimit, endTime(endMinute), now, HomeActions(
                             open = ::openFilm, toggle = model::toggle, why = { explanation = it },
@@ -259,10 +260,10 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
                             catalog = { section = Section.Catalog }, retry = model::refreshRecommendations,
                             allPicks = { allPicks = true }, hide = ::hide, more = model::showMore, setLimit = { timeLimit = it },
                             pickEnd = { pickingEnd = true }))
-                        Section.Catalog -> catalogItems(lib, query, { query = it }, filter, { filter = it }, available, results,
-                            columns, { filtering = true }, ::openFilm, plotResults) {
-                            browseItems(lib, recommendations, BrowseActions(::openFilm, model::toggle, { explanation = it },
-                                { openGenre(it.genre, it.years) }, { showCollection(CollectionTab.People) }))
+                        Section.Catalog -> catalogItems(lib, query, { query = it }, filter, { filter = it }, results,
+                            { filtering = true }, ::openFilm, plotResults) {
+                            browseItems(lib, recommendations, BrowseActions(::openFilm, { openGenre(it, null) },
+                                { openGenre(it.genre, it.years) }))
                         }
                         Section.Collection -> collectionItems(lib, collectionTab, { collectionTab = it }, ::openFilm, ::unsave,
                             { ratingFor = it }, { section = Section.Catalog }, { onboarding = true },
@@ -278,7 +279,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
     }
 
     if (filtering) {
-        val available = remember(lib.index) { lib.index.byGenre.keys.sortedBy(::genreLabel) }
+        val available = remember(lib.index) { filterGenres(lib.index) }
         FiltersSheet(available, filter, { filtering = false }) { filter = it; filtering = false }
     }
     pickOf(explanation)?.let { pick ->

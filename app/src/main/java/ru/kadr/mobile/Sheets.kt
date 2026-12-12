@@ -14,6 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -86,7 +90,8 @@ internal fun RatingSheet(film: Film, current: Double?, dismiss: () -> Unit, save
 
 /**
  * Screen 05. Genres combine with «ИЛИ», the year range and «Скрыть оценённые» with «И».
- * Closing without «Показать» keeps the conditions applied before.
+ * Closing without «Показать» keeps the conditions applied before. Laid out as an iOS form: small muted section labels,
+ * toggle chips, grey fields without outlines, the switch in an inset group.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,43 +104,56 @@ internal fun FiltersSheet(available: List<String>, filter: CatalogFilter, close:
     val error = draft.yearError()
     KadrSheet(close) {
         SheetHeader("Фильтры", close)
-        Text("Жанры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormLabel("Жанры")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             available.forEach { g ->
-                FilterChip(g in chosen, { chosen = ArrayList(if (g in chosen) chosen - g else chosen + g) },
-                    label = { Text(genreLabel(g)) }, shape = RoundedCornerShape(50))
+                ToggleChip(genreLabel(g), g in chosen, { chosen = ArrayList(if (it) chosen + g else chosen - g) })
             }
         }
-        Text("Год выпуска", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        FormLabel("Годы")
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val stacked = maxWidth < 220.dp * LocalDensity.current.fontScale
-            // Row with weights fixes the width; OutlinedTextField would otherwise ask for 280 dp each and wrap.
-            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Row with weights fixes the width; a text field would otherwise ask for 280 dp each and wrap.
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 YearField("От", start, error != null, Modifier.fillMaxWidth()) { start = it }
                 YearField("До", end, error != null, Modifier.fillMaxWidth()) { end = it }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            } else Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 YearField("От", start, error != null, Modifier.weight(1f)) { start = it }
                 YearField("До", end, error != null, Modifier.weight(1f)) { end = it }
             }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Скрыть оценённые", Modifier.weight(1f))
-            Switch(hidden, { hidden = it })
+        // One row of a grouped list on the raised grey (the sheet itself is the surface colour); the whole row toggles.
+        Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.m).background(RaisedColor)
+            .toggleable(hidden, role = Role.Switch) { hidden = it }.padding(horizontal = Space.l, vertical = Space.s),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Скрыть оценённые", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(hidden, null, colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = TextMain,
+                uncheckedTrackColor = Ground, uncheckedThumbColor = TextMuted, uncheckedBorderColor = LineColor))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             SecondaryButton("Сбросить", { chosen = arrayListOf(); start = ""; end = ""; hidden = false }, Modifier.weight(1f))
             PrimaryButton("Показать", { apply(draft) }, Modifier.weight(1f), enabled = error == null)
         }
     }
 }
 
+/** Section label of a form, as the small grey headers of iOS grouped lists. */
+@Composable
+private fun FormLabel(text: String) =
+    Text(text, Modifier.padding(top = Space.xs).semantics { heading() }, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+
+/** Grey filled field without an outline or underline, as iOS text fields; an error shows in the label and the text below. */
 @Composable
 private fun YearField(label: String, value: String, isError: Boolean, modifier: Modifier, change: (String) -> Unit) {
-    OutlinedTextField(value, { change(it.filter(Char::isDigit).take(4)) }, modifier, singleLine = true, isError = isError,
-        label = { Text(label) }, placeholder = { Text("Любой") }, shape = RoundedCornerShape(14.dp),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+    val clear = Color.Transparent
+    TextField(value, { change(it.filter(Char::isDigit).take(4)) }, modifier, singleLine = true, isError = isError,
+        label = { Text(label) }, placeholder = { Text("Любой") }, shape = Radius.m,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        colors = TextFieldDefaults.colors(focusedContainerColor = RaisedColor, unfocusedContainerColor = RaisedColor,
+            errorContainerColor = RaisedColor, focusedIndicatorColor = clear, unfocusedIndicatorColor = clear,
+            errorIndicatorColor = clear, focusedLabelColor = Accent, cursorColor = Accent))
 }
 
 /**

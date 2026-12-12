@@ -201,12 +201,12 @@ internal val RowTextStart = Space.l + RowPoster.width + Space.m
 
 /**
  * Medium card: one row of an [InsetGroup]. Title, then one line of «year · genre · ★ score», then [caption] if given
- * (why it was picked) or else the running time with the end time. The whole row is one target and one announcement;
- * [trailing] replaces the chevron, e.g. with a bookmark.
+ * (why it was picked) or else, with [showtime], the running time with the end time. The whole row is one target and one
+ * announcement; [trailing] replaces the chevron, e.g. with a bookmark.
  */
 @Composable
 internal fun FilmRow(film: Film, now: LocalTime?, open: () -> Unit, modifier: Modifier = Modifier, userRating: Double? = null,
-                     caption: String? = null, trailing: (@Composable () -> Unit)? = null) {
+                     caption: String? = null, showtime: Boolean = true, trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().clickable(onClickLabel = "О фильме", onClick = open)
         .padding(start = Space.l, end = if (trailing != null) Space.xs else Space.m, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -217,7 +217,7 @@ internal fun FilmRow(film: Film, now: LocalTime?, open: () -> Unit, modifier: Mo
             when {
                 caption != null -> Text(caption, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
-                film.facts.minutes != null -> ShowtimeLine(film.facts.minutes, now, style = MaterialTheme.typography.bodySmall)
+                showtime && film.facts.minutes != null -> ShowtimeLine(film.facts.minutes, now, style = MaterialTheme.typography.bodySmall)
             }
             if (userRating != null) StarLine(userRating)
         }

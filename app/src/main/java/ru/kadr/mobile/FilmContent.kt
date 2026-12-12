@@ -5,6 +5,28 @@ import java.nio.ByteBuffer
 
 const val CONTENT_ASSET = "film-content.bin"
 
+/**
+ * The whole stream in one array. An asset stream reports its full unpacked length in available(), so the array is
+ * allocated once at the right size; readBytes() would fill a ByteArrayOutputStream and then copy it (twice the memory).
+ * The array still grows if a stream reports less than it holds.
+ */
+internal fun InputStream.readExactly(): ByteArray {
+    var buffer = ByteArray(maxOf(available(), 1 shl 16))
+    var size = 0
+    while (true) {
+        if (size == buffer.size) {
+            val next = read()
+            if (next < 0) break
+            buffer = buffer.copyOf(buffer.size * 2)
+            buffer[size++] = next.toByte()
+        }
+        val read = read(buffer, size, buffer.size - size)
+        if (read < 0) break
+        size += read
+    }
+    return if (size == buffer.size) buffer else buffer.copyOf(size)
+}
+
 /** What the app keeps of one film's facts. */
 internal class FactRow(val title: String, val countries: List<String>, val minutes: Int?, val people: List<Credit>,
                        val topics: List<String>)
@@ -40,7 +62,7 @@ internal class FilmContent(val version: String, val similarVersion: String, val 
         private val roles = Role.entries.toTypedArray()
 
         fun read(input: InputStream): FilmContent {
-            val buffer = ByteBuffer.wrap(input.readBytes())
+            val buffer = ByteBuffer.wrap(input.readExactly())
             val magic = ByteArray(4).also { buffer.get(it) }
             require(String(magic, Charsets.US_ASCII) == "KFC1") { "Неизвестный формат данных о фильмах" }
             fun text(): String {

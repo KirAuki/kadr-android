@@ -61,11 +61,14 @@ internal class FilmImages(private val posters: Map<Int, String>, private val bac
         fun read(input: InputStream): FilmImages {
             val posters = HashMap<Int, String>(24_000)
             val backdrops = HashMap<Int, String>(24_000)
+            // id<TAB>poster<TAB>backdrop; cut by tab positions, without a list of parts per line.
             input.bufferedReader().forEachLine { line ->
-                val parts = line.split('\t')
-                val id = parts[0].toIntOrNull() ?: return@forEachLine
-                parts.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { posters[id] = it }
-                parts.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { backdrops[id] = it }
+                val first = line.indexOf('\t')
+                val id = (if (first < 0) line else line.substring(0, first)).toIntOrNull() ?: return@forEachLine
+                if (first < 0) return@forEachLine
+                val second = line.indexOf('\t', first + 1).let { if (it < 0) line.length else it }
+                if (second > first + 1) posters[id] = line.substring(first + 1, second)
+                if (line.length > second + 1) backdrops[id] = line.substring(second + 1, line.indexOf('\t', second + 1).let { if (it < 0) line.length else it })
             }
             return FilmImages(posters, backdrops)
         }

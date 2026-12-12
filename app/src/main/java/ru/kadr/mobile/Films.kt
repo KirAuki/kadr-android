@@ -2,9 +2,17 @@ package ru.kadr.mobile
 
 data class Film(val id: Int, val title: String, val year: Int, val genre: String,
                 val summary: String, val catalogTitle: String = "", val facts: FilmFacts = FilmFacts()) {
-    val searchableTitle = listOf(title, catalogTitle, displayCatalogTitle(catalogTitle)).joinToString("\n").normalizedSearch()
-    /** Names of directors, writers and cast, so a search for a person finds their films. */
-    val searchablePeople = facts.people.joinToString("\n") { it.name }.normalizedSearch()
+    /**
+     * Search text, built on first use instead of for the whole catalogue at start: LibraryModel.prepareSearch builds it
+     * in the background when the catalogue opens (research/experiments/2026-12-12-startup-memory.md).
+     */
+    val searchableTitle by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        listOf(title, catalogTitle, displayCatalogTitle(catalogTitle)).joinToString("\n").normalizedSearch()
+    }
+    /** Names of directors, writers and cast, so a search for a person finds their films; built like [searchableTitle]. */
+    val searchablePeople by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        facts.people.joinToString("\n") { it.name }.normalizedSearch()
+    }
 }
 
 internal fun String.normalizedSearch() = lowercase().replace('ё', 'е')
@@ -28,7 +36,7 @@ data class FilmFacts(val countries: List<String> = emptyList(), val minutes: Int
     val voteCount = votes.sum()
     /** Value of the grade at [index] of [votes], in stars. */
     fun grade(index: Int): Double = (index + 1) * 5.0 / votes.size
-    val average = if (voteCount > 0) votes.withIndex().sumOf { (index, count) -> grade(index) * count } / voteCount else null
+    val average = if (voteCount > 0) votes.indices.sumOf { grade(it) * votes[it] } / voteCount else null
 }
 
 /** Demo films of 0.1–0.5: LibraryModel migrates their old SharedPreferences ratings. No artwork: they get typographic covers. */

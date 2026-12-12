@@ -52,10 +52,13 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
     val importing = MutableStateFlow(false)
     private var currentIndex: FilmIndex? = null
     /**
-     * The bundled catalogue, read once on the worker thread: films, edges and facts (FilmContent). Declared before
-     * init: load() runs on the worker right away and must find the delegate assigned.
+     * Version of the bundled catalogue. The parsed asset (FilmContent) is read on the worker thread when an index is
+     * built and dropped afterwards: the index keeps what it needs, and the rest of the package would stay in the heap
+     * for the life of the process. Declared before init: load() runs on the worker right away.
      */
-    private val bundle by lazy { bundledContent(getApplication<Application>().assets) }
+    @Volatile private var bundledVersion: String? = null
+    private fun readBundle(): FilmContent = bundledContent(getApplication<Application>().assets).also { bundledVersion = it.version }
+    private val bundleVersion: String get() = bundledVersion ?: readBundle().version
     private val retry = MutableStateFlow(0)
     /** Pages of the selection requested by the list; profile changes keep the depth so the list does not jump. */
     private val pages = MutableStateFlow(1)
@@ -102,6 +105,22 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         val shown = ranking.picks.take(PAGE_SIZE).mapTo(HashSet()) { it.film.id }
         return rank(input.index, input.ratings, true, Mode.Full, count = 2 * PAGE_SIZE, favorites = input.favorites,
             discovery = true, checkpoint = checkpoint).picks.filter { it.film.id !in shown }.take(PAGE_SIZE)
+    }
+
+    private var searchPrepared: FilmIndex? = null
+
+    /**
+     * Builds the search text of every film (Film.searchableTitle, searchablePeople) on a background thread when the
+     * catalogue opens. Start-up no longer builds it, and without this the first typed letter would build it for 11 198
+     * films on the main thread (a 98 ms frame). Called from the main thread; a letter typed before the work ends only
+     * builds the films not reached yet.
+     */
+    fun prepareSearch(index: FilmIndex) {
+        if (searchPrepared === index) return
+        searchPrepared = index
+        viewModelScope.launch(Dispatchers.Default) {
+            for (film in index.catalog) { film.searchableTitle; film.searchablePeople }
+        }
     }
 
     /** Recomputes the selection with the current profile, e.g. after a failure. */
@@ -158,7 +177,8 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
      * editions. Builds up to 0.7 stored the bundled catalogue in Room as well; those rows are removed once.
      */
     fun load() = execute {
-        val bundled = bundle.version
+        val content = readBundle()
+        val bundled = content.version
         var compact = false
         db.runInTransaction {
             if (dao.setting("bundled") != bundled) {
@@ -184,13 +204,15 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
         }
         // The 0.7 catalogue rows took about 15 MB of the database file.
         if (compact) db.openHelper.writableDatabase.execSQL("VACUUM")
-        refresh(true)
+        refresh(true, content)
     }
 
-    private fun refresh(rebuild: Boolean = false) {
+    /** [content] is the bundled catalogue when the caller has just read it; otherwise a rebuild reads it again. */
+    private fun refresh(rebuild: Boolean = false, content: FilmContent? = null) {
         val settings = dao.settings().associate { it.name to it.value }
         val version = settings.getValue("version")
         if (rebuild || currentIndex == null) {
+            val bundle = content ?: readBundle()
             val bundled = version == bundle.version
             val rows = if (bundled) bundle.movies else dao.movies()
             val edges = if (bundled) bundle.neighbors else dao.edges().groupBy { it.source }
@@ -301,7 +323,7 @@ class LibraryModel(app: Application, private val db: CatalogDatabase, private va
                         dao.clearEdges()
                         dao.clearImported()
                         // The bundled package itself only switches back to the APK catalogue.
-                        if (pack.version != bundle.version) {
+                        if (pack.version != bundleVersion) {
                             dao.insertMovies(pack.movies)
                             dao.insertEdges(pack.edges)
                         }

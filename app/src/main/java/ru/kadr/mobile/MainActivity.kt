@@ -243,6 +243,7 @@ private fun Kadr(lib: Library, model: LibraryModel, initialFilm: Int, onReady: (
             // The catalogue pads its own items: its shelves and genre row scroll to the screen edges, and its inset
             // grouped list must not have gaps between rows.
             val catalog = section == Section.Catalog
+            if (catalog) LaunchedEffect(lib.index) { model.prepareSearch(lib.index) }
             Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (catalog) 0.dp else ScreenPadding)) {
                 val results = remember(lib.index, query, filter, lib.ratings.keys) {
                     filterCatalog(lib.index, query, filter, lib.ratings.keys)

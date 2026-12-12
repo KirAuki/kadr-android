@@ -241,6 +241,8 @@ class AuditScreens {
             tap("Настройки"); await("Режим подбора")
             shot("10-settings")
             scrollTo("Кадр 0"); shot("10-settings-bottom")
+            // 0.8: sources and licences moved from the bottom of the screen into a dialog.
+            tap("Источники и лицензии"); await("SIL OFL"); shot("10-credits"); tap("Готово")
             scrollTo("Скрытые из подборки")
             ui.onNodeWithText("Скрытые из подборки").performClick(); shot("10-hidden-sheet-empty")
         }

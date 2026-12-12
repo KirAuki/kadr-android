@@ -3,73 +3,77 @@ package ru.kadr.mobile
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Screen 01, shown once. Both actions are allowed without any ratings. */
+/**
+ * Screen 01, shown once, as the welcome pages of iOS apps: three posters fanned out, a centred title, one line on what
+ * happens next, the main action at the bottom and the quiet way out under it. Both actions are allowed without ratings.
+ */
 @Composable
 internal fun WelcomeScreen(lib: Library, pickFilms: () -> Unit, browse: () -> Unit) {
     val covers = remember(lib.index) {
         listOf(1270, 2571, 1).mapNotNull { lib.index.byId[IMPORT_OFFSET + it] }.takeIf { it.size == 3 } ?: lib.index.popular.take(3)
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = ScreenPadding, vertical = 16.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Brand()
-            Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
-                covers.forEachIndexed { i, film ->
-                    val side = i - 1
-                    Poster(film, Modifier.width(if (side == 0) 150.dp else 132.dp).aspectRatio(0.78f)
-                        .graphicsLayer { translationX = side * 105.dp.toPx(); translationY = if (side == 0) 0f else 18.dp.toPx(); rotationZ = side * 9f }
-                        .zIndex(if (side == 0) 1f else 0f).shadow(12.dp, RoundedCornerShape(12.dp)))
-                }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = ScreenPadding, vertical = Space.l)) {
+        Brand(Modifier.align(Alignment.CenterHorizontally))
+        // Centred in the space left over; scrolls instead once a large font makes it taller than that.
+        BoxWithConstraints(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.l, Alignment.CenterVertically)) {
+                CoverFan(covers, Modifier.padding(bottom = Space.l))
+                Text("Кино под ваш вкус", Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall,
+                    textAlign = TextAlign.Center)
+                // No-break space: the dash never starts a line.
+                Text("Оцените знакомые фильмы\u00A0— подберём новые", style = MaterialTheme.typography.bodyLarge,
+                    color = TextMuted, textAlign = TextAlign.Center)
             }
-            Text("ВАШ ВКУС. ВАШ ВЫБОР.", color = Accent, fontSize = 11.sp, letterSpacing = 1.4.sp)
-            Text(buildAnnotatedString {
-                append("Всё начинается\nс ")
-                withStyle(SpanStyle(color = Accent, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)) {
-                    append("хорошего кино.")
-                }
-            }, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
-            Text("Оцените знакомые фильмы.\nНайдите те, что станут любимыми.", style = MaterialTheme.typography.bodyLarge, color = TextMuted)
         }
-        PrimaryButton("Подобрать фильмы", pickFilms, Modifier.fillMaxWidth().padding(top = 12.dp),
-            trailing = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp)) })
-        TextButton(browse, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Пока посмотреть каталог", color = TextMuted) }
+        PrimaryButton("Подобрать фильмы", pickFilms, Modifier.fillMaxWidth().padding(top = Space.m))
+        QuietButton("Пока посмотреть каталог", browse, Modifier.align(Alignment.CenterHorizontally).padding(top = Space.xs))
     }
 }
 
+/** The middle poster in front, the side ones tilted out behind it. Fixed in dp: it is a picture, not text. */
+@Composable
+private fun CoverFan(covers: List<Film>, modifier: Modifier) {
+    Box(modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+        covers.forEachIndexed { i, film ->
+            val side = i - 1
+            Poster(film, Modifier.width(if (side == 0) 150.dp else 128.dp).aspectRatio(2f / 3f)
+                .graphicsLayer { translationX = side * 100.dp.toPx(); translationY = if (side == 0) 0f else 16.dp.toPx(); rotationZ = side * 8f }
+                .zIndex(if (side == 0) 1f else 0f).shadow(16.dp, RoundedCornerShape(12.dp)))
+        }
+    }
+}
+
+private val StarterPoster = 60.dp
+private val StarterTextStart = Space.l + StarterPoster + Space.m
+
 /**
- * Screen 02. A varied starter grid with inline stars, plus search over the whole catalogue.
- * A failed write keeps the chosen stars on the card and asks to tap again.
+ * Screen 02. Familiar films as one inset grouped list with stars in every row, and the iOS search field over the whole
+ * catalogue. The count of ratings replaces the subtitle once there is one; the single button at the bottom skips while
+ * nothing is rated and shows the selection after. A failed write keeps the chosen stars on the row and asks to tap again.
  */
 @Composable
 internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save: suspend (Int, Double) -> Unit) {
@@ -96,50 +100,54 @@ internal fun FirstRatings(lib: Library, back: () -> Unit, done: () -> Unit, save
         }
     }
     BackHandler(onBack = back)
-    val minCell = 150.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val rated = lib.catalogRatings.size
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        LazyVerticalGrid(GridCells.Adaptive(minCell), Modifier.weight(1f),
-            contentPadding = PaddingValues(ScreenPadding, 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item(span = { GridItemSpan(maxLineSpan) }) { BackHeader("Знакомство · 1 шаг", back) }
-            item(span = { GridItemSpan(maxLineSpan) }) { ScreenTitle("Что вы уже смотрели?", "Хватит нескольких оценок.") }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pill("Оценено: " + lib.catalogRatings.size, Sand)
-                }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = Space.l)) {
+            item(key = "back") { BackHeader("Назад", back) }
+            item(key = "title") {
+                ScreenTitle("Что вы уже смотрели?", if (rated == 0) "Хватит нескольких оценок" else "Оценено: $rated")
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-                    placeholder = { Text("Найти фильм") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                    trailingIcon = if (query.isEmpty()) null else ({
-                        IconButton({ query = "" }) { Icon(Icons.Default.Close, "Очистить поиск") }
-                    }))
-            }
-            if (failed) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Не удалось сохранить оценку. Выбор отмечен на карточке, нажмите звезду ещё раз.",
+            item(key = "search") { SearchField(query, { query = it }, Modifier.padding(top = Space.m, bottom = Space.l), hint = "Найти фильм") }
+            if (failed) item(key = "failed") {
+                Text("Не сохранилось. Коснитесь звезды ещё раз.", Modifier.padding(bottom = Space.m),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            if (films.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Ничего не найдено. Попробуйте другое название.", color = TextMuted)
+            if (films.isEmpty()) item(key = "empty") {
+                Text("Ничего не найдено", Modifier.fillMaxWidth().padding(top = Space.xxl), color = TextMuted,
+                    style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             }
-            items(films, key = { it.id }) { film ->
-                StarterCard(film, drafts[film.id] ?: lib.ratings[film.id] ?: 0.0) { rate(film.id, it) }
+            itemsIndexed(films, key = { _, film -> film.id }) { i, film ->
+                Column(Modifier.clip(groupShape(i, films.lastIndex)).background(SurfaceColor)) {
+                    if (i > 0) GroupDivider(StarterTextStart)
+                    StarterRow(film, drafts[film.id] ?: lib.ratings[film.id] ?: 0.0) { rate(film.id, it) }
+                }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Ground).padding(horizontal = ScreenPadding, vertical = 8.dp)) {
-            HorizontalDivider(color = LineColor, modifier = Modifier.padding(bottom = 10.dp))
-            PrimaryButton("Готово, показать подборку", done, Modifier.fillMaxWidth())
-            TextButton(done, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Продолжить без новых оценок", color = TextMuted) }
+        Column(Modifier.fillMaxWidth().background(Ground)) {
+            HorizontalDivider(color = LineColor)
+            val finish = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = Space.m)
+            if (rated == 0) SecondaryButton("Пропустить", done, finish) else PrimaryButton("Показать подборку", done, finish)
         }
     }
 }
 
+/**
+ * A row of [FirstRatings]: poster, title, «year · genre», and the stars under the text. Five 48 dp targets side by
+ * side, shifted left by the star's inner margin so the first star lines up with the title.
+ */
 @Composable
-private fun StarterCard(film: Film, score: Double, rate: (Double) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Poster(film, Modifier.fillMaxWidth().aspectRatio(0.82f))
-        TileTitle(film.title)
-        TileMeta(film)
-        StarPicker(score, rate, Modifier.fillMaxWidth(), starSize = 24, describe = { "«${film.title}»: оценка $it из 5" })
+private fun StarterRow(film: Film, score: Double, rate: (Double) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.m, top = Space.m, bottom = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        Poster(film, Modifier.width(StarterPoster).aspectRatio(2f / 3f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(film.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(film.metadata(compact = true), style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            StarPicker(score, rate, Modifier.width(TouchTarget * 5).offset(x = -(TouchTarget - StarSize.dp) / 2), starSize = StarSize,
+                describe = { "«${film.title}»: оценка $it из 5" })
+        }
     }
 }
+
+private const val StarSize = 28

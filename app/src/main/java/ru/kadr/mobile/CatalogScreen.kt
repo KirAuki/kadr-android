@@ -225,20 +225,20 @@ private fun FilterButton(count: Int, onClick: () -> Unit) {
  * clears it and closes the keyboard. The hint is one line, cut with an ellipsis at a large font rather than wrapped.
  */
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
+internal fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier, hint: String = SEARCH_HINT) {
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     val style = MaterialTheme.typography.bodyLarge.copy(color = TextMain)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(query, onQuery, Modifier.weight(1f).testTag(SEARCH_TAG).onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = SEARCH_HINT }, textStyle = style, singleLine = true, cursorBrush = SolidColor(Accent),
+            .semantics { contentDescription = hint }, textStyle = style, singleLine = true, cursorBrush = SolidColor(Accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })) { field ->
             Row(Modifier.heightIn(min = TouchTarget).clip(Radius.m).background(FillColor).padding(start = Space.m),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Icon(painterResource(R.drawable.search), null, Modifier.size(20.dp), tint = TextMuted)
                 Box(Modifier.weight(1f).padding(vertical = Space.s)) {
-                    if (query.isEmpty()) Text(SEARCH_HINT, Modifier.clearAndSetSemantics { }, style = style, color = TextMuted,
+                    if (query.isEmpty()) Text(hint, Modifier.clearAndSetSemantics { }, style = style, color = TextMuted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }

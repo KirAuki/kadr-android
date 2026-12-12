@@ -166,7 +166,7 @@ class AuditScreens {
             type("Щщщзз")
             shot("02-first-ratings-no-results")
             type("")
-            tap("Продолжить без новых оценок")
+            tap("Пропустить")
             await("популярное для начала")
             shot("03-home-empty")
             catalog()

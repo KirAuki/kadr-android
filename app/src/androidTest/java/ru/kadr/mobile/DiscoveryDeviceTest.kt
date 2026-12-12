@@ -58,7 +58,7 @@ class DiscoveryDeviceTest {
             await("Что вы уже смотрели?")
             ui.onNodeWithContentDescription("«История игрушек»: оценка 5 из 5").performClick()
             await("Оценено: 1")
-            tap("Готово, показать подборку")
+            tap("Показать подборку")
             await("по вашим оценкам", substring = true)
             await("История игрушек 2", 30000)
             ui.onAllNodesWithText("Почему?").onFirst().performClick()
